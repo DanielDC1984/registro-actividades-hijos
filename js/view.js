@@ -69,6 +69,19 @@ const View = {
         if (modal) modal.classList.remove("active");
     },
 
+    // ---------- Modal Límite Diario ----------
+    mostrarModalLimiteDiario(msg) {
+        const modal = document.getElementById("modalLimiteDiario");
+        const elMsg = document.getElementById("limiteDiarioMensaje");
+        if (elMsg) elMsg.textContent = msg;
+        if (modal) modal.classList.add("active");
+    },
+
+    cerrarModalLimiteDiario() {
+        const modal = document.getElementById("modalLimiteDiario");
+        if (modal) modal.classList.remove("active");
+    },
+
     // ---------- Modal Felicitación Puntos Extra ----------
     mostrarModalFelicitacionExtra(bono) {
         if (!bono) return;
