@@ -230,48 +230,124 @@ const AppController = {
         View.renderRanking("rango", desde, hasta);
     },
 
-    // ---------- Puntos, Límites, Bonos Extra y Solicitudes de Fecha (Admin) ----------
-    async guardarPuntosActividad(actividadId, puntos, maxDiario = undefined) {
+    // ---------- Puntos, Nombres, Límites, Bonos Extra y Solicitudes de Fecha (Admin) ----------
+    async guardarPuntosActividad(actividadId, puntos, maxDiario = undefined, nombre = undefined) {
         const user = Auth.getCurrentUser();
         const isAdmin = user && (user.role === "admin" || user.username === "admin");
         if (!isAdmin) { showToast("❌ Acción solo permitida para el Administrador", true); return; }
-        if (await Store.updatePuntosActividad(actividadId, puntos, maxDiario)) {
+
+        if (nombre !== undefined && !String(nombre).trim()) {
+            showToast("⚠️ El nombre de la actividad no puede estar vacío", true);
+            return;
+        }
+
+        if (await Store.updatePuntosActividad(actividadId, puntos, maxDiario, nombre)) {
             View.renderAll();
-            showToast("✅ Puntos y límite diario guardados");
+            showToast("✅ Actividad actualizada y guardada");
         }
     },
 
-    guardarTodosPuntos() {
+    async guardarEdicionActividad(actividadId) {
         const user = Auth.getCurrentUser();
         const isAdmin = user && (user.role === "admin" || user.username === "admin");
         if (!isAdmin) { showToast("❌ Acción solo permitida para el Administrador", true); return; }
 
+        const elNom = document.getElementById(`inputEditNombreAct_${actividadId}`);
+        const elMax = document.getElementById(`inputEditMaxAct_${actividadId}`);
+        if (elNom) elNom.blur();
+        if (elMax) elMax.blur();
+
+        const nuevoNombre = elNom ? elNom.value.trim() : "";
+        const nuevoMax = elMax ? Math.max(0, parseInt(elMax.value, 10) || 0) : 0;
+
+        if (!nuevoNombre) {
+            showToast("⚠️ Ingresa un nombre válido para la actividad", true);
+            return;
+        }
+
+        const act = Store.data.actividades.find(a => a.id == actividadId);
+        if (!act) return;
+
+        if (await Store.updatePuntosActividad(actividadId, act.puntos, nuevoMax, nuevoNombre)) {
+            View.renderAll();
+            showToast("✅ Nombre y límite diario actualizados");
+        }
+    },
+
+    async guardarTodosPuntos() {
+        const user = Auth.getCurrentUser();
+        const isAdmin = user && (user.role === "admin" || user.username === "admin");
+        if (!isAdmin) { showToast("❌ Acción solo permitida para el Administrador", true); return; }
+
+        const btnMaster = document.getElementById("btnGuardarTodosPuntos");
+        const textoOriginal = btnMaster ? btnMaster.innerHTML : "💾 Guardar Todos los Puntos y Límites";
+
+        if (btnMaster) {
+            btnMaster.disabled = true;
+            btnMaster.innerHTML = "⏳ Guardando cambios...";
+        }
+
+        // Capturar todos los valores del DOM ANTES de cualquier re-render
+        const cambios = [];
+        let nombreVacio = false;
+
         Store.data.actividades.forEach(a => {
-            const el = document.getElementById(`inputPuntos_${a.id}`);
+            const elNom = document.getElementById(`inputNombreAct_${a.id}`);
+            const elPts = document.getElementById(`inputPuntos_${a.id}`);
             const elMax = document.getElementById(`inputMaxDiario_${a.id}`);
-            if (el) el.blur();
+
+            if (elNom) elNom.blur();
+            if (elPts) elPts.blur();
             if (elMax) elMax.blur();
+
+            const nombreVal = elNom ? elNom.value.trim() : a.nombre;
+            if (!nombreVal) {
+                nombreVacio = true;
+                return;
+            }
+
+            const puntosVal = elPts ? Math.max(0, parseInt(elPts.value, 10) || 0) : (a.puntos || 0);
+            const maxDiarioVal = elMax ? Math.max(0, parseInt(elMax.value, 10) || 0) : (a.maxDiario || 0);
+
+            cambios.push({
+                id: a.id,
+                nombre: nombreVal,
+                puntos: puntosVal,
+                maxDiario: maxDiarioVal
+            });
         });
 
-        setTimeout(async () => {
-            let actualizados = 0;
-            for (const a of Store.data.actividades) {
-                const el = document.getElementById(`inputPuntos_${a.id}`);
-                const elMax = document.getElementById(`inputMaxDiario_${a.id}`);
-                if (el) {
-                    const nuevoPts = Math.max(0, parseInt(el.value, 10) || 0);
-                    const nuevoMax = elMax ? Math.max(0, parseInt(elMax.value, 10) || 0) : (a.maxDiario || 0);
-                    if (await Store.updatePuntosActividad(a.id, nuevoPts, nuevoMax)) actualizados++;
-                }
+        if (nombreVacio) {
+            if (btnMaster) {
+                btnMaster.disabled = false;
+                btnMaster.innerHTML = textoOriginal;
             }
+            showToast("⚠️ Ninguna actividad puede quedar con el nombre vacío", true);
+            return;
+        }
 
-            if (actualizados > 0) {
-                View.renderAll();
-                showToast(`✅ ${actualizados} actividad${actualizados > 1 ? "es" : ""} actualizada${actualizados > 1 ? "s" : ""}`);
+        try {
+            const res = await Store.updateTodasActividades(cambios);
+            View.renderAll();
+            if (res.ok) {
+                showToast(
+                    res.modificadas > 0
+                        ? `✅ ¡Listo! ${res.modificadas} actividad${res.modificadas > 1 ? "es" : ""} guardada${res.modificadas > 1 ? "s" : ""} correctamente`
+                        : "✅ Todo está actualizado (sin cambios pendientes)"
+                );
             } else {
-                showToast("⚠️ No se encontraron actividades para guardar", true);
+                showToast("❌ No se pudieron guardar los cambios", true);
             }
-        }, 150);
+        } catch (err) {
+            console.error("Error guardando todas las actividades:", err);
+            showToast("❌ Error al sincronizar los cambios", true);
+        } finally {
+            const btnDespues = document.getElementById("btnGuardarTodosPuntos");
+            if (btnDespues) {
+                btnDespues.disabled = false;
+                btnDespues.innerHTML = textoOriginal;
+            }
+        }
     },
 
     async otorgarPuntosExtraAdmin() {
