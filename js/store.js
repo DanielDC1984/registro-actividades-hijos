@@ -429,44 +429,97 @@ const Store = {
         return true;
     },
 
-    // ---------- Puntos, Ranking e Insignias ----------
-    async updatePuntosActividad(actividadId, puntos, maxDiario = undefined) {
+    // ---------- Actualización de Actividades (Individual y Masiva) ----------
+    _aplicarCambioActividadEnMemoria(act, { nombre, puntos, maxDiario }, usuarioNombre, fechaHora) {
+        const nuevoNombre = nombre !== undefined ? (String(nombre).trim() || act.nombre) : act.nombre;
+        const anteriorNombre = act.nombre;
+        const nuevoPts = puntos !== undefined ? Math.max(0, parseInt(puntos, 10) || 0) : (act.puntos || 0);
+        const anteriorPts = act.puntos || 0;
+        const nuevoMax = maxDiario !== undefined ? Math.max(0, parseInt(maxDiario, 10) || 0) : (act.maxDiario || 0);
+        const anteriorMax = act.maxDiario || 0;
+
+        const cambioNombre = nuevoNombre !== anteriorNombre;
+        const cambioPts = nuevoPts !== anteriorPts;
+        const cambioMax = nuevoMax !== anteriorMax;
+
+        if (!cambioNombre && !cambioPts && !cambioMax) return false;
+
+        this.data.auditLog.unshift({
+            id: Date.now() + Math.floor(Math.random() * 100000),
+            tipo: "cambio_puntos",
+            actividadId: act.id,
+            actividadNombre: nuevoNombre,
+            nombreAnterior: anteriorNombre,
+            nombreNuevo: nuevoNombre,
+            puntosAnteriores: anteriorPts,
+            puntosNuevos: nuevoPts,
+            maxDiarioAnterior: anteriorMax,
+            maxDiarioNuevo: nuevoMax,
+            usuario: usuarioNombre,
+            fechaHora
+        });
+
+        act.nombre = nuevoNombre;
+        act.puntos = nuevoPts;
+        act.maxDiario = nuevoMax;
+        return true;
+    },
+
+    async updatePuntosActividad(actividadId, puntos, maxDiario = undefined, nombre = undefined) {
         if (!this.isAdmin()) {
-            if (typeof showToast === "function") showToast("❌ Permiso denegado: solo el Administrador puede modificar puntos", true);
+            if (typeof showToast === "function") showToast("❌ Permiso denegado: solo el Administrador puede modificar actividades", true);
             return false;
         }
 
         const act = this.data.actividades.find(a => a.id == actividadId);
         if (!act) return false;
 
-        const nuevoPts = Math.max(0, parseInt(puntos, 10) || 0);
-        const anteriorPts = act.puntos || 0;
-        const nuevoMax = maxDiario !== undefined ? Math.max(0, parseInt(maxDiario, 10) || 0) : (act.maxDiario || 0);
-        const anteriorMax = act.maxDiario || 0;
+        const user = Auth.getCurrentUser();
+        const usuarioNombre = user ? user.username : "admin";
+        const fechaHora = getFechaHoraLocal();
 
-        if (nuevoPts !== anteriorPts || nuevoMax !== anteriorMax) {
-            const user = Auth.getCurrentUser();
-            this.data.auditLog.unshift({
-                id: Date.now() + Math.floor(Math.random() * 1000),
-                tipo: "cambio_puntos",
-                actividadId: act.id,
-                actividadNombre: act.nombre,
-                puntosAnteriores: anteriorPts,
-                puntosNuevos: nuevoPts,
-                maxDiarioAnterior: anteriorMax,
-                maxDiarioNuevo: nuevoMax,
-                usuario: user ? user.username : "admin",
-                fechaHora: getFechaHoraLocal()
-            });
-            if (this.data.auditLog.length > 80) {
-                this.data.auditLog = this.data.auditLog.slice(0, 80);
-            }
+        this._aplicarCambioActividadEnMemoria(act, { nombre, puntos, maxDiario }, usuarioNombre, fechaHora);
+        if (this.data.auditLog.length > 80) {
+            this.data.auditLog = this.data.auditLog.slice(0, 80);
         }
 
-        act.puntos = nuevoPts;
-        act.maxDiario = nuevoMax;
         await this.persist();
         return true;
+    },
+
+    async updateTodasActividades(listaCambios) {
+        if (!this.isAdmin()) {
+            if (typeof showToast === "function") showToast("❌ Permiso denegado: solo el Administrador puede modificar actividades", true);
+            return { ok: false, modificadas: 0 };
+        }
+        if (!Array.isArray(listaCambios) || listaCambios.length === 0) {
+            return { ok: false, modificadas: 0 };
+        }
+
+        const user = Auth.getCurrentUser();
+        const usuarioNombre = user ? user.username : "admin";
+        const fechaHora = getFechaHoraLocal();
+        let modificadas = 0;
+
+        listaCambios.forEach(item => {
+            const act = this.data.actividades.find(a => a.id == item.id);
+            if (!act) return;
+            const huboCambio = this._aplicarCambioActividadEnMemoria(
+                act,
+                { nombre: item.nombre, puntos: item.puntos, maxDiario: item.maxDiario },
+                usuarioNombre,
+                fechaHora
+            );
+            if (huboCambio) modificadas++;
+        });
+
+        if (this.data.auditLog.length > 80) {
+            this.data.auditLog = this.data.auditLog.slice(0, 80);
+        }
+
+        // Un único persist hacia localStorage y Supabase
+        await this.persist();
+        return { ok: true, modificadas };
     },
 
     getPuntosExtraHijo(hijoId, desde = null, hasta = null) {
@@ -493,7 +546,6 @@ const Store = {
         return ptsActividades + ptsExtra;
     },
 
-    // Suma puntos de canjes aprobados Y también puntos comprometidos en canjes pendientes/contrapropuesta
     getPuntosCanjeadosHijo(hijoId, incluirPendientes = false) {
         const estadosValidos = incluirPendientes
             ? ["aprobado", "pendiente", "contrapropuesta"]
@@ -503,7 +555,6 @@ const Store = {
             .reduce((sum, c) => sum + (parseInt(c.puntosContrapropuesta || c.puntos, 10) || 0), 0);
     },
 
-    // Saldo real disponible para solicitar nuevos canjes (descuenta aprobados + pendientes/contrapropuesta)
     getPuntosDisponiblesHijo(hijoId) {
         const ganados = this.getPuntosGanadosHijo(hijoId);
         const comprometidos = this.getPuntosCanjeadosHijo(hijoId, true);
@@ -567,7 +618,7 @@ const Store = {
         return ranking;
     },
 
-    // ---------- CRUD: Recompensas y Canjes (Con validación estricta de saldo) ----------
+    // ---------- CRUD: Recompensas y Canjes ----------
     async addRecompensa(nombre, puntos, icono = "🎁") {
         if (!this.isAdmin()) return false;
         const nRecompensa = {
@@ -693,7 +744,6 @@ const Store = {
 
         if (aceptar) {
             const ptsRequeridos = parseInt(canje.puntosContrapropuesta || canje.puntos, 10) || 0;
-            // Descontar todos los demás canjes excepto este mismo que se está evaluando
             const ganados = this.getPuntosGanadosHijo(canje.hijoId);
             const otrosComprometidos = (this.data.canjes || [])
                 .filter(c => c.hijoId == canje.hijoId && c.id != canje.id && ["aprobado", "pendiente", "contrapropuesta"].includes(c.estado))
@@ -743,7 +793,7 @@ const Store = {
         if (!this.isAdmin()) return false;
         this.data.actividades.push({
             id: Date.now(),
-            nombre,
+            nombre: (nombre || "").trim(),
             puntos: Math.max(0, parseInt(puntos, 10) || 0),
             maxDiario: Math.max(0, parseInt(maxDiario, 10) || 0),
             activa: true
