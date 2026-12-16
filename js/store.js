@@ -306,16 +306,33 @@ const Store = {
             return f === fechaStr;
         });
 
-        const usuarios = [...new Set(registrosDia.map(r => r.usuario || "usuario").filter(Boolean))];
+        const usuarios = [...new Set(registrosDia.map(r => r.usuario || "un usuario").filter(Boolean))];
 
         if (maxDiario > 0 && registrosDia.length >= maxDiario) {
-            const listaUsuarios = usuarios.length > 0 ? usuarios.map(u => `@${u}`).join(", ") : "un usuario";
+            const nombreHijo = this.getNombreHijo(hijoId);
+            const nombreAct = this.getNombreActividad(actividadId);
+            const vecesTxt = maxDiario === 1 ? "1 vez al día" : `${maxDiario} veces al día`;
+
+            let quienesTxt = "otro usuario";
+            if (usuarios.length === 1) {
+                quienesTxt = usuarios[0];
+            } else if (usuarios.length > 1) {
+                const ult = usuarios[usuarios.length - 1];
+                const prev = usuarios.slice(0, -1).join(", ");
+                quienesTxt = `${prev} y ${ult}`;
+            }
+
+            const msg = `La actividad "${nombreAct}" para ${nombreHijo} solo se permite ${vecesTxt}, y hoy ya fue registrada por ${quienesTxt}.`;
+
             return {
                 excedido: true,
                 cantidadActual: registrosDia.length,
                 maxDiario,
                 usuarios,
-                msg: `Ya se registró esta actividad la cantidad máxima aceptada por día (${maxDiario}) para ${this.getNombreHijo(hijoId)}. Usuario(s) que registraron: ${listaUsuarios}.`
+                nombreHijo,
+                nombreAct,
+                quienesTxt,
+                msg
             };
         }
 
@@ -517,7 +534,6 @@ const Store = {
             this.data.auditLog = this.data.auditLog.slice(0, 80);
         }
 
-        // Un único persist hacia localStorage y Supabase
         await this.persist();
         return { ok: true, modificadas };
     },
