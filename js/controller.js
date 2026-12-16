@@ -287,7 +287,6 @@ const AppController = {
             btnMaster.innerHTML = "⏳ Guardando cambios...";
         }
 
-        // Capturar todos los valores del DOM ANTES de cualquier re-render
         const cambios = [];
         let nombreVacio = false;
 
@@ -538,8 +537,7 @@ const AppController = {
                     return;
                 }
                 if (res.limiteExcedido) {
-                    alert(`⚠️ Límite diario alcanzado\n\n${res.msg}`);
-                    showToast(`⛔ ${res.msg}`, true);
+                    View.mostrarModalLimiteDiario(res.msg);
                     return;
                 }
                 showToast(`❌ ${res.msg || "No se pudo guardar"}`, true);
