@@ -231,6 +231,14 @@ const View = {
         }
     },
 
+    _escapeAttr(str) {
+        return String(str ?? "")
+            .replace(/&/g, "&amp;")
+            .replace(/"/g, "&quot;")
+            .replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;");
+    },
+
     populateSelects(data) {
         let hijosHtml = '<option value="">Seleccionar...</option>';
         data.hijos.forEach(h => {
@@ -392,9 +400,10 @@ const View = {
         container.innerHTML = actividades.map(a => {
             const esActiva = a.activa !== false;
             const maxD = a.maxDiario || 0;
+            const nombreEscapado = this._escapeAttr(a.nombre);
             return `
-            <div class="child-card">
-                <div class="child-info">
+            <div class="child-card" style="flex-wrap:wrap;">
+                <div class="child-info" id="viewAct_${a.id}" style="min-width:200px;">
                     <div class="child-name" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
                         <span>🎯 ${a.nombre}</span>
                         <span style="font-size:11px;padding:2px 8px;border-radius:12px;font-weight:700;background:${esActiva ? "#dcfce7" : "#fee2e2"};color:${esActiva ? "#16a34a" : "#dc2626"};">
@@ -406,7 +415,20 @@ const View = {
                         Límite diario: <strong>${maxD > 0 ? maxD + " por día" : "Sin límite"}</strong>
                     </div>
                 </div>
-                <div style="display:flex;gap:6px;">
+
+                <div id="editAct_${a.id}" style="display:none;flex:1;min-width:220px;">
+                    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+                        <input type="text" id="inputEditNombreAct_${a.id}" value="${nombreEscapado}" placeholder="Nombre de la actividad" style="flex:2;min-width:160px;padding:8px 10px;border:1px solid #cbd5e1;border-radius:10px;font-size:13px;">
+                        <input type="number" id="inputEditMaxAct_${a.id}" value="${maxD}" min="0" max="50" title="Máximo por día (0 = sin límite)" style="width:85px;padding:8px 10px;border:1px solid #cbd5e1;border-radius:10px;font-size:13px;">
+                        <button type="button" class="btn-primary" style="width:auto;padding:8px 14px;font-size:12px;" onclick="AppController.guardarEdicionActividad(${a.id})">💾 Guardar</button>
+                        <button type="button" class="btn-secondary" style="width:auto;padding:8px 12px;font-size:12px;" onclick="document.getElementById('editAct_${a.id}').style.display='none'; document.getElementById('viewAct_${a.id}').style.display='block';">Cancelar</button>
+                    </div>
+                </div>
+
+                <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                    <button type="button" style="background:#6366f1;color:#fff;padding:6px 12px;font-size:12px;border:none;border-radius:10px;cursor:pointer;font-weight:600;" onclick="document.getElementById('viewAct_${a.id}').style.display='none'; document.getElementById('editAct_${a.id}').style.display='block';">
+                        ✏️ Editar
+                    </button>
                     <button class="btn-block" style="background:${esActiva ? "#f59e0b" : "#10b981"};color:#fff;padding:6px 12px;font-size:12px;border:none;border-radius:10px;cursor:pointer;" onclick="AppController.toggleEstadoActividad(${a.id})">
                         ${esActiva ? "🚫 Deshabilitar" : "✅ Habilitar"}
                     </button>
@@ -507,7 +529,7 @@ const View = {
                 </div>
                 <div class="form-group" style="margin-bottom:10px;">
                     <label>Título del Anuncio</label>
-                    <input type="text" id="anuncioTituloInput" value="${anuncio.titulo || ""}" placeholder="Ej: 📢 ¡Novedad en el sistema!">
+                    <input type="text" id="anuncioTituloInput" value="${this._escapeAttr(anuncio.titulo || "")}" placeholder="Ej: 📢 ¡Novedad en el sistema!">
                 </div>
                 <div class="form-group" style="margin-bottom:12px;">
                     <label>Mensaje del Anuncio</label>
@@ -519,10 +541,10 @@ const View = {
                 </div>
             </div>
 
-            <!-- PANEL 4: PUNTOS Y LÍMITE DIARIO POR ACTIVIDAD -->
+            <!-- PANEL 4: NOMBRE, PUNTOS Y LÍMITE DIARIO POR ACTIVIDAD -->
             <div class="admin-panel">
-                <h3>⚙️ Puntos y Cantidad Máxima Diaria por Actividad</h3>
-                <p style="color:#6b7a8f;font-size:13px;margin-bottom:14px;">Define los puntos por tarea y el máximo de registros permitidos por día (0 = sin límite diario):</p>
+                <h3>⚙️ Nombre, Puntos y Cantidad Máxima Diaria por Actividad</h3>
+                <p style="color:#6b7a8f;font-size:13px;margin-bottom:14px;">Edita el nombre, los puntos por tarea y el máximo de registros permitidos por día (0 = sin límite diario):</p>
                 <div class="puntos-grid">`;
 
         if (actividades.length === 0) {
@@ -531,11 +553,21 @@ const View = {
             actividades.forEach(a => {
                 const pts = a.puntos || 0;
                 const maxD = a.maxDiario || 0;
+                const nombreEscapado = this._escapeAttr(a.nombre);
                 html += `
-                    <div class="punto-item">
-                        <div class="punto-info">
-                            <span class="act-name">🎯 ${a.nombre}</span>
-                            <div id="ptsDisplay_${a.id}" style="font-size:12px;color:#6b7a8f;">
+                    <div class="punto-item" data-actividad-id="${a.id}" style="gap:12px;">
+                        <div class="punto-info" style="flex:1;min-width:220px;">
+                            <div style="display:flex;align-items:center;gap:6px;margin-bottom:4px;">
+                                <span>🎯</span>
+                                <input
+                                    type="text"
+                                    id="inputNombreAct_${a.id}"
+                                    value="${nombreEscapado}"
+                                    placeholder="Nombre de actividad"
+                                    style="flex:1;padding:6px 10px;border-radius:10px;border:1px solid #cbd5e1;font-weight:600;font-size:14px;color:#1e293b;background:#fff;"
+                                >
+                            </div>
+                            <div id="ptsDisplay_${a.id}" style="font-size:12px;color:#6b7a8f;padding-left:24px;">
                                 Puntos: <strong>${pts} pts</strong> · Máx/día: <strong>${maxD > 0 ? maxD : "Sin límite"}</strong>
                             </div>
                         </div>
@@ -558,13 +590,15 @@ const View = {
                                 inputmode="numeric"
                                 title="Cantidad máxima diaria (0 = sin límite)"
                             >
-                            <button class="btn-primary" style="width:auto;padding:6px 14px;font-size:13px;"
+                            <button type="button" class="btn-primary" style="width:auto;padding:6px 14px;font-size:13px;"
                                 onclick="(function(){
+                                    var elNom = document.getElementById('inputNombreAct_${a.id}');
                                     var elPts = document.getElementById('inputPuntos_${a.id}');
                                     var elMax = document.getElementById('inputMaxDiario_${a.id}');
+                                    if(elNom) elNom.blur();
                                     if(elPts) elPts.blur();
                                     if(elMax) elMax.blur();
-                                    AppController.guardarPuntosActividad(${a.id}, elPts ? elPts.value : 0, elMax ? elMax.value : 0);
+                                    AppController.guardarPuntosActividad(${a.id}, elPts ? elPts.value : 0, elMax ? elMax.value : 0, elNom ? elNom.value : undefined);
                                 })()">💾 Guardar</button>
                         </div>
                     </div>`;
@@ -574,8 +608,9 @@ const View = {
         html += `
                 </div>
                 <div style="margin-top:18px;padding-top:16px;border-top:2px dashed #e2e8f0;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;">
-                    <p style="margin:0;font-size:12px;color:#6b7a8f;">💡 Guarda todos los puntos y límites diarios en una sola acción</p>
+                    <p style="margin:0;font-size:12px;color:#6b7a8f;">💡 Guarda todos los nombres, puntos y límites diarios en una sola acción</p>
                     <button
+                        type="button"
                         id="btnGuardarTodosPuntos"
                         onclick="AppController.guardarTodosPuntos()"
                         style="display:flex;align-items:center;gap:8px;padding:12px 24px;background:linear-gradient(135deg,#6366f1,#8b5cf6);color:white;border:none;border-radius:12px;font-size:15px;font-weight:700;cursor:pointer;box-shadow:0 4px 15px rgba(99,102,241,0.4);">
@@ -601,7 +636,10 @@ const View = {
                 } else if (log.tipo === "anulacion_actividad") {
                     detalle = `🚫 Actividad anulada (#${log.registroId}): ${log.motivo}`;
                 } else {
-                    detalle = `🎯 <strong>${log.actividadNombre || "Actividad"}</strong>: ${log.puntosAnteriores} ➔ ${log.puntosNuevos} pts · Máx/día: ${log.maxDiarioAnterior ?? 0} ➔ ${log.maxDiarioNuevo ?? 0}`;
+                    const cambioNombreTxt = log.nombreAnterior && log.nombreNuevo && log.nombreAnterior !== log.nombreNuevo
+                        ? ` (antes: <em>${log.nombreAnterior}</em>)`
+                        : "";
+                    detalle = `🎯 <strong>${log.actividadNombre || "Actividad"}</strong>${cambioNombreTxt}: ${log.puntosAnteriores} ➔ ${log.puntosNuevos} pts · Máx/día: ${log.maxDiarioAnterior ?? 0} ➔ ${log.maxDiarioNuevo ?? 0}`;
                 }
 
                 html += `
@@ -772,7 +810,7 @@ const View = {
                     </div>
                     <div class="form-group" style="margin:0;min-width:180px;flex:2;">
                         <label style="font-size:12px;">🔍 Buscar Premio o Usuario</label>
-                        <input type="text" id="histFiltroBusqueda" value="${query}" placeholder="Ej: Helado, admin..." style="padding:8px 12px;border-radius:10px;border:1px solid #cbd5e1;font-size:13px;background:#fff;" oninput="View.renderHistorialCanjes(document.getElementById('histFiltroEstado').value, document.getElementById('histFiltroHijo').value, null, this.value)">
+                        <input type="text" id="histFiltroBusqueda" value="${this._escapeAttr(query)}" placeholder="Ej: Helado, admin..." style="padding:8px 12px;border-radius:10px;border:1px solid #cbd5e1;font-size:13px;background:#fff;" oninput="View.renderHistorialCanjes(document.getElementById('histFiltroEstado').value, document.getElementById('histFiltroHijo').value, null, this.value)">
                     </div>
                     <div style="margin-left:auto;font-size:13px;color:#64748b;padding-bottom:8px;">
                         Mostrando <strong>${lista.length}</strong> solicitud${lista.length !== 1 ? "es" : ""}
@@ -970,7 +1008,7 @@ const View = {
                     <div id="editRec_${rec.id}" style="display:none;width:100%;margin-bottom:10px;text-align:left;">
                         <div style="margin-bottom:6px;">
                             <label style="font-size:11px;color:#64748b;font-weight:600;">Nombre del Premio:</label>
-                            <input type="text" id="inputEditNombreRec_${rec.id}" value="${rec.nombre}" style="width:100%;padding:6px 10px;border:1px solid #cbd5e1;border-radius:8px;font-size:13px;">
+                            <input type="text" id="inputEditNombreRec_${rec.id}" value="${this._escapeAttr(rec.nombre)}" style="width:100%;padding:6px 10px;border:1px solid #cbd5e1;border-radius:8px;font-size:13px;">
                         </div>
                         <div style="margin-bottom:8px;">
                             <label style="font-size:11px;color:#64748b;font-weight:600;">Puntos Costo:</label>
