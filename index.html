@@ -180,7 +180,7 @@
 
         <nav class="sidebar" id="sidebar">
             <div class="sidebar-header">
-                <h2>📋 Menú <span>v2.1</span></h2>
+                <h2>📋 Menú <span>v2.2</span></h2>
                 <p>Registro de actividades</p>
             </div>
             <div class="sidebar-group">
@@ -231,20 +231,20 @@
                     <div class="info"><div class="name">Gestionar Usuarios</div><div class="desc">Aprobar, bloquear, eliminar</div></div>
                     <span class="badge" id="pendingCount">0</span>
                 </div>
+                <div class="sidebar-item" data-view="actividades">
+                    <div class="icon red">🎯</div>
+                    <div class="info"><div class="name">Actividades</div><div class="desc">Nombres, puntos y topes</div></div>
+                    <span class="badge" id="actividadesCount">0</span>
+                </div>
                 <div class="sidebar-item" data-view="puntos-config">
-                    <div class="icon orange">⚙️</div>
-                    <div class="info"><div class="name">Puntos, Límites y Bonos</div><div class="desc">Puntos, topes y extras</div></div>
+                    <div class="icon orange">🎁</div>
+                    <div class="info"><div class="name">Bonos, Fechas y Avisos</div><div class="desc">Extras, permisos y auditoría</div></div>
                     <span class="badge" id="solicitudesFechaCount">0</span>
                 </div>
                 <div class="sidebar-item" data-view="hijos">
                     <div class="icon blue">👨‍👦</div>
                     <div class="info"><div class="name">Hijos</div><div class="desc">Administrar niños</div></div>
                     <span class="badge" id="hijosCount">0</span>
-                </div>
-                <div class="sidebar-item" data-view="actividades">
-                    <div class="icon red">🎯</div>
-                    <div class="info"><div class="name">Actividades</div><div class="desc">Gestionar actividades</div></div>
-                    <span class="badge" id="actividadesCount">0</span>
                 </div>
             </div>
             <div style="padding:16px 20px;margin-top:20px;border-top:1px solid rgba(255,255,255,.05);">
@@ -378,10 +378,10 @@
                 <div id="historialCanjesTiendaContainer" style="margin-top:24px;width:100%;display:block!important;"></div>
             </div>
 
-            <!-- ========== VISTA: CONFIGURAR PUNTOS, LÍMITES Y BONOS (ADMIN) ========== -->
+            <!-- ========== VISTA: BONOS EXTRA, SOLICITUDES DE FECHA Y AVISOS (ADMIN) ========== -->
             <div class="view" id="view-puntos-config">
-                <div class="view-title">⚙️ Puntos, Límites Diarios y Recompensas Extra</div>
-                <p style="color:#6b7a8f;margin-bottom:16px;font-size:14px;">Configura puntos por actividad, tope máximo diario por actividad, solicitudes de fechas y bonos de felicitación.</p>
+                <div class="view-title">🎁 Bonos Extra, Solicitudes de Fecha y Avisos</div>
+                <p style="color:#6b7a8f;margin-bottom:16px;font-size:14px;">Otorga puntos extra con felicitación, aprueba registros fuera de fecha, configura el anuncio inicial y revisa la auditoría.</p>
                 <div id="puntosConfigLista" class="puntos-config-container"></div>
             </div>
 
@@ -440,16 +440,45 @@
                 <div id="listaHijos" style="margin-top:16px;"></div>
             </div>
 
+            <!-- ========== VISTA UNIFICADA: ACTIVIDADES (CATÁLOGO, PUNTOS Y LÍMITES) ========== -->
             <div class="view" id="view-actividades">
-                <div class="view-title">🎯 Actividades</div>
-                <form id="formActividadGestion">
-                    <div class="form-row">
-                        <div class="form-group"><label>Nombre</label><input type="text" id="nombreActividad" placeholder="Ej: Lectura..." required></div>
-                        <div class="form-group"><label>Máximo por día (0 = sin límite)</label><input type="number" id="maxDiarioActividad" placeholder="Ej: 2" min="0" max="50" value="0"></div>
+                <div class="view-title">🎯 Gestión de Actividades, Puntos y Límites</div>
+                <p style="color:#6b7a8f;margin-bottom:16px;font-size:14px;">Crea actividades nuevas o edita directamente sus nombres, puntos por tarea y límite máximo diario (0 = sin límite).</p>
+
+                <div class="admin-panel" style="margin-bottom:20px;">
+                    <h3>➕ Crear Nueva Actividad</h3>
+                    <form id="formActividadGestion">
+                        <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;">
+                            <div class="form-group" style="flex:2;min-width:180px;margin:0;">
+                                <label>Nombre de la Actividad</label>
+                                <input type="text" id="nombreActividad" placeholder="Ej: Lectura..." required>
+                            </div>
+                            <div class="form-group" style="flex:1;min-width:100px;margin:0;">
+                                <label>⭐ Puntos</label>
+                                <input type="number" id="puntosNuevaActividad" placeholder="5" min="0" max="1000" value="5">
+                            </div>
+                            <div class="form-group" style="flex:1;min-width:120px;margin:0;">
+                                <label>📅 Máx/día (0=sin límite)</label>
+                                <input type="number" id="maxDiarioActividad" placeholder="0" min="0" max="50" value="0">
+                            </div>
+                            <button type="submit" class="btn-primary" style="width:auto;padding:12px 20px;margin:0;">➕ Agregar</button>
+                        </div>
+                    </form>
+                </div>
+
+                <div class="admin-panel">
+                    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
+                        <h3 style="margin:0;">📋 Catálogo de Actividades</h3>
+                        <input
+                            type="text"
+                            id="filtroBusquedaActividades"
+                            placeholder="🔍 Buscar actividad..."
+                            oninput="View.filtrarListaActividades(this.value)"
+                            style="padding:8px 12px;border:1px solid #cbd5e1;border-radius:10px;font-size:13px;min-width:200px;background:#f8fafc;"
+                        >
                     </div>
-                    <button type="submit" class="btn-primary">➕ Agregar</button>
-                </form>
-                <div id="listaActividadesGestion" style="margin-top:16px;"></div>
+                    <div id="listaActividadesGestion"></div>
+                </div>
             </div>
 
             <!-- ========== VISTA: DENUNCIAS / OBSERVACIONES ========== -->
