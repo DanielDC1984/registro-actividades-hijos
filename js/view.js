@@ -2,6 +2,8 @@
 // 🎨 VISTA: RENDERIZADO DEL DOM
 // ============================================================
 const View = {
+    filtroActividadesTexto: "",
+
     mostrarLogin() {
         const form = document.getElementById("loginForm");
         if (form) form.reset();
@@ -391,7 +393,7 @@ const View = {
         if (inputDet) inputDet.focus();
     },
 
-    // ---------- Hijos / Actividades ----------
+    // ---------- Hijos ----------
     renderHijos(hijos) {
         const container = document.getElementById("listaHijos");
         if (!container) return;
@@ -406,56 +408,118 @@ const View = {
             </div>`).join("");
     },
 
+    // ---------- Vista Unificada: Actividades (Nombre, Puntos, Límite, Estado, Eliminar y Guardar Todo) ----------
+    filtrarListaActividades(texto) {
+        this.filtroActividadesTexto = (texto || "").toLowerCase().trim();
+        this.renderActividadesGestion(Store.data.actividades);
+    },
+
     renderActividadesGestion(actividades) {
         const container = document.getElementById("listaActividadesGestion");
         if (!container) return;
-        if (actividades.length === 0) { container.innerHTML = '<div class="empty-state"><p>No hay actividades registradas</p></div>'; return; }
-        container.innerHTML = actividades.map(a => {
+
+        const todas = actividades || [];
+        if (todas.length === 0) {
+            container.innerHTML = '<div class="empty-state"><p>No hay actividades registradas</p></div>';
+            return;
+        }
+
+        const q = this.filtroActividadesTexto || "";
+        const filtradas = q
+            ? todas.filter(a => (a.nombre || "").toLowerCase().includes(q))
+            : todas;
+
+        if (filtradas.length === 0) {
+            container.innerHTML = '<div class="empty-state"><p>No hay actividades que coincidan con la búsqueda</p></div>';
+            return;
+        }
+
+        let html = `<div class="puntos-grid">`;
+
+        filtradas.forEach(a => {
             const esActiva = a.activa !== false;
+            const pts = a.puntos || 0;
             const maxD = a.maxDiario || 0;
             const nombreEscapado = this._escapeAttr(a.nombre);
-            return `
-            <div class="child-card" style="flex-wrap:wrap;">
-                <div class="child-info" id="viewAct_${a.id}" style="min-width:200px;">
-                    <div class="child-name" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-                        <span>🎯 ${a.nombre}</span>
-                        <span style="font-size:11px;padding:2px 8px;border-radius:12px;font-weight:700;background:${esActiva ? "#dcfce7" : "#fee2e2"};color:${esActiva ? "#16a34a" : "#dc2626"};">
-                            ${esActiva ? "🟢 Habilitada" : "🔴 Deshabilitada"}
-                        </span>
-                    </div>
-                    <div class="child-age">
-                        Valor actual: <strong>⭐ ${a.puntos || 0} pts</strong> · 
-                        Límite diario: <strong>${maxD > 0 ? maxD + " por día" : "Sin límite"}</strong>
-                    </div>
-                </div>
 
-                <div id="editAct_${a.id}" style="display:none;flex:1;min-width:220px;">
-                    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
-                        <input type="text" id="inputEditNombreAct_${a.id}" value="${nombreEscapado}" placeholder="Nombre de la actividad" style="flex:2;min-width:160px;padding:8px 10px;border:1px solid #cbd5e1;border-radius:10px;font-size:13px;">
-                        <input type="number" id="inputEditMaxAct_${a.id}" value="${maxD}" min="0" max="50" title="Máximo por día (0 = sin límite)" style="width:85px;padding:8px 10px;border:1px solid #cbd5e1;border-radius:10px;font-size:13px;">
-                        <button type="button" class="btn-primary" style="width:auto;padding:8px 14px;font-size:12px;" onclick="AppController.guardarEdicionActividad(${a.id})">💾 Guardar</button>
-                        <button type="button" class="btn-secondary" style="width:auto;padding:8px 12px;font-size:12px;" onclick="document.getElementById('editAct_${a.id}').style.display='none'; document.getElementById('viewAct_${a.id}').style.display='block';">Cancelar</button>
+            html += `
+                <div class="punto-item" data-actividad-id="${a.id}" style="gap:12px;${!esActiva ? "opacity:0.75;background:#f8fafc;border:1px dashed #cbd5e1;" : ""}">
+                    <div class="punto-info" style="flex:1;min-width:220px;">
+                        <div style="display:flex;align-items:center;gap:6px;margin-bottom:4px;flex-wrap:wrap;">
+                            <span>🎯</span>
+                            <input
+                                type="text"
+                                id="inputNombreAct_${a.id}"
+                                value="${nombreEscapado}"
+                                placeholder="Nombre de actividad"
+                                style="flex:1;min-width:170px;padding:6px 10px;border-radius:10px;border:1px solid #cbd5e1;font-weight:600;font-size:14px;color:#1e293b;background:#fff;"
+                            >
+                            <span style="font-size:11px;padding:2px 8px;border-radius:12px;font-weight:700;background:${esActiva ? "#dcfce7" : "#fee2e2"};color:${esActiva ? "#16a34a" : "#dc2626"};white-space:nowrap;">
+                                ${esActiva ? "🟢 Activa" : "🔴 Deshabilitada"}
+                            </span>
+                        </div>
+                        <div id="ptsDisplay_${a.id}" style="font-size:12px;color:#6b7a8f;padding-left:24px;">
+                            Puntos: <strong>${pts} pts</strong> · Máx/día: <strong>${maxD > 0 ? maxD : "Sin límite"}</strong>
+                        </div>
                     </div>
-                </div>
 
-                <div style="display:flex;gap:6px;flex-wrap:wrap;">
-                    <button type="button" style="background:#6366f1;color:#fff;padding:6px 12px;font-size:12px;border:none;border-radius:10px;cursor:pointer;font-weight:600;" onclick="document.getElementById('viewAct_${a.id}').style.display='none'; document.getElementById('editAct_${a.id}').style.display='block';">
-                        ✏️ Editar
-                    </button>
-                    <button class="btn-block" style="background:${esActiva ? "#f59e0b" : "#10b981"};color:#fff;padding:6px 12px;font-size:12px;border:none;border-radius:10px;cursor:pointer;" onclick="AppController.toggleEstadoActividad(${a.id})">
-                        ${esActiva ? "🚫 Deshabilitar" : "✅ Habilitar"}
-                    </button>
-                    <button class="btn-delete" onclick="AppController.eliminarActividadGestion(${a.id})">Eliminar</button>
-                </div>
+                    <div class="punto-input-group" style="flex-wrap:wrap;">
+                        <label style="font-size:11px;color:#64748b;">Pts:</label>
+                        <input
+                            type="number"
+                            id="inputPuntos_${a.id}"
+                            value="${pts}"
+                            min="0" max="1000"
+                            inputmode="numeric"
+                            title="Puntos por actividad"
+                        >
+                        <label style="font-size:11px;color:#64748b;">Máx/día:</label>
+                        <input
+                            type="number"
+                            id="inputMaxDiario_${a.id}"
+                            value="${maxD}"
+                            min="0" max="50"
+                            inputmode="numeric"
+                            title="Cantidad máxima diaria (0 = sin límite)"
+                        >
+                        <button type="button" class="btn-primary" style="width:auto;padding:6px 12px;font-size:12px;"
+                            onclick="(function(){
+                                var elNom = document.getElementById('inputNombreAct_${a.id}');
+                                var elPts = document.getElementById('inputPuntos_${a.id}');
+                                var elMax = document.getElementById('inputMaxDiario_${a.id}');
+                                if(elNom) elNom.blur();
+                                if(elPts) elPts.blur();
+                                if(elMax) elMax.blur();
+                                AppController.guardarPuntosActividad(${a.id}, elPts ? elPts.value : 0, elMax ? elMax.value : 0, elNom ? elNom.value : undefined);
+                            })()">💾 Guardar</button>
+                        <button type="button" class="btn-block" style="background:${esActiva ? "#f59e0b" : "#10b981"};color:#fff;padding:6px 10px;font-size:12px;border:none;border-radius:10px;cursor:pointer;font-weight:600;" onclick="AppController.toggleEstadoActividad(${a.id})">
+                            ${esActiva ? "🚫" : "✅"}
+                        </button>
+                        <button type="button" class="btn-delete-reg" style="padding:6px 10px;font-size:12px;" onclick="AppController.eliminarActividadGestion(${a.id})" title="Eliminar actividad">🗑️</button>
+                    </div>
+                </div>`;
+        });
+
+        html += `
+            </div>
+            <div style="margin-top:18px;padding-top:16px;border-top:2px dashed #e2e8f0;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;">
+                <p style="margin:0;font-size:12px;color:#6b7a8f;">💡 Guarda todos los nombres, puntos y límites diarios modificados en una sola acción</p>
+                <button
+                    type="button"
+                    id="btnGuardarTodosPuntos"
+                    onclick="AppController.guardarTodosPuntos()"
+                    style="display:flex;align-items:center;gap:8px;padding:12px 24px;background:linear-gradient(135deg,#6366f1,#8b5cf6);color:white;border:none;border-radius:12px;font-size:15px;font-weight:700;cursor:pointer;box-shadow:0 4px 15px rgba(99,102,241,0.4);">
+                    💾 Guardar Todos los Cambios
+                </button>
             </div>`;
-        }).join("");
+
+        container.innerHTML = html;
     },
 
-    // ---------- Configuración de Puntos, Límites, Bonos Extra y Solicitudes de Fecha (Admin) ----------
+    // ---------- Centro de Control Admin: Bonos Extra, Solicitudes de Fecha, Anuncio y Auditoría ----------
     renderPuntosConfig() {
         const container = document.getElementById("puntosConfigLista");
         if (!container) return;
-        const actividades = Store.data.actividades || [];
         const hijos = Store.data.hijos || [];
         const users = (typeof Auth !== "undefined" ? Auth.getUsers() : []).filter(u => u.role !== "admin" && u.approved && !u.blocked);
         const solicitudesFecha = (Store.data.solicitudesFecha || []).filter(s => s.estado === "pendiente");
@@ -554,85 +618,7 @@ const View = {
                 </div>
             </div>
 
-            <!-- PANEL 4: NOMBRE, PUNTOS Y LÍMITE DIARIO POR ACTIVIDAD -->
-            <div class="admin-panel">
-                <h3>⚙️ Nombre, Puntos y Cantidad Máxima Diaria por Actividad</h3>
-                <p style="color:#6b7a8f;font-size:13px;margin-bottom:14px;">Edita el nombre, los puntos por tarea y el máximo de registros permitidos por día (0 = sin límite diario):</p>
-                <div class="puntos-grid">`;
-
-        if (actividades.length === 0) {
-            html += '<div class="empty-state"><p>No hay actividades registradas</p></div>';
-        } else {
-            actividades.forEach(a => {
-                const pts = a.puntos || 0;
-                const maxD = a.maxDiario || 0;
-                const nombreEscapado = this._escapeAttr(a.nombre);
-                html += `
-                    <div class="punto-item" data-actividad-id="${a.id}" style="gap:12px;">
-                        <div class="punto-info" style="flex:1;min-width:220px;">
-                            <div style="display:flex;align-items:center;gap:6px;margin-bottom:4px;">
-                                <span>🎯</span>
-                                <input
-                                    type="text"
-                                    id="inputNombreAct_${a.id}"
-                                    value="${nombreEscapado}"
-                                    placeholder="Nombre de actividad"
-                                    style="flex:1;padding:6px 10px;border-radius:10px;border:1px solid #cbd5e1;font-weight:600;font-size:14px;color:#1e293b;background:#fff;"
-                                >
-                            </div>
-                            <div id="ptsDisplay_${a.id}" style="font-size:12px;color:#6b7a8f;padding-left:24px;">
-                                Puntos: <strong>${pts} pts</strong> · Máx/día: <strong>${maxD > 0 ? maxD : "Sin límite"}</strong>
-                            </div>
-                        </div>
-                        <div class="punto-input-group" style="flex-wrap:wrap;">
-                            <label style="font-size:11px;color:#64748b;">Pts:</label>
-                            <input
-                                type="number"
-                                id="inputPuntos_${a.id}"
-                                value="${pts}"
-                                min="0" max="1000"
-                                inputmode="numeric"
-                                title="Puntos por actividad"
-                            >
-                            <label style="font-size:11px;color:#64748b;">Máx/día:</label>
-                            <input
-                                type="number"
-                                id="inputMaxDiario_${a.id}"
-                                value="${maxD}"
-                                min="0" max="50"
-                                inputmode="numeric"
-                                title="Cantidad máxima diaria (0 = sin límite)"
-                            >
-                            <button type="button" class="btn-primary" style="width:auto;padding:6px 14px;font-size:13px;"
-                                onclick="(function(){
-                                    var elNom = document.getElementById('inputNombreAct_${a.id}');
-                                    var elPts = document.getElementById('inputPuntos_${a.id}');
-                                    var elMax = document.getElementById('inputMaxDiario_${a.id}');
-                                    if(elNom) elNom.blur();
-                                    if(elPts) elPts.blur();
-                                    if(elMax) elMax.blur();
-                                    AppController.guardarPuntosActividad(${a.id}, elPts ? elPts.value : 0, elMax ? elMax.value : 0, elNom ? elNom.value : undefined);
-                                })()">💾 Guardar</button>
-                        </div>
-                    </div>`;
-            });
-        }
-
-        html += `
-                </div>
-                <div style="margin-top:18px;padding-top:16px;border-top:2px dashed #e2e8f0;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;">
-                    <p style="margin:0;font-size:12px;color:#6b7a8f;">💡 Guarda todos los nombres, puntos y límites diarios en una sola acción</p>
-                    <button
-                        type="button"
-                        id="btnGuardarTodosPuntos"
-                        onclick="AppController.guardarTodosPuntos()"
-                        style="display:flex;align-items:center;gap:8px;padding:12px 24px;background:linear-gradient(135deg,#6366f1,#8b5cf6);color:white;border:none;border-radius:12px;font-size:15px;font-weight:700;cursor:pointer;box-shadow:0 4px 15px rgba(99,102,241,0.4);">
-                        💾 Guardar Todos los Puntos y Límites
-                    </button>
-                </div>
-            </div>
-
-            <!-- PANEL 5: AUDITORÍA -->
+            <!-- PANEL 4: AUDITORÍA -->
             <div class="admin-panel" style="margin-top:20px;">
                 <h3>📜 Historial de Auditoría</h3>
                 <div class="audit-list">`;
