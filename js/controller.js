@@ -8,7 +8,6 @@ const AppController = {
     // ---------- Autenticación ----------
     async iniciarSesion(username, password) {
         const res = await Auth.login(username, password);
-        // Limpiar contraseña de la memoria de inputs inmediatamente
         const passEl = document.getElementById("loginPassword");
         const userEl = document.getElementById("loginUsername");
         if (passEl) passEl.value = "";
@@ -86,8 +85,7 @@ const AppController = {
         Store.load();
         View.renderAll();
         this._aplicarUI();
-        
-        // Mostrar anuncio SOLO UNA VEZ por inicio de sesión
+
         if (!sessionStorage.getItem("anuncioMostradoEnSesion")) {
             View.mostrarModalAnuncio();
             sessionStorage.setItem("anuncioMostradoEnSesion", "true");
@@ -97,10 +95,12 @@ const AppController = {
             .then(() => {
                 View.renderAll();
                 View.updateSyncStatus("online", "Conectado");
+                this.verificarNotificacionesBonosExtra();
             })
             .catch(err => {
                 console.error("Error cargando de Supabase:", err);
                 View.updateSyncStatus("offline", "Offline");
+                this.verificarNotificacionesBonosExtra();
             });
     },
 
@@ -108,7 +108,29 @@ const AppController = {
         const user = Auth.getCurrentUser();
         if (!user) return;
         View.aplicarRolUsuario(user);
-        if (user.role === "admin") this._refrescarAdmin();
+        if (user.role === "admin" || user.username === "admin") this._refrescarAdmin();
+    },
+
+    // ---------- Notificaciones de Felicitación por Puntos Extra ----------
+    verificarNotificacionesBonosExtra() {
+        const user = Auth.getCurrentUser();
+        if (!user || user.role === "admin" || user.username === "admin") return;
+
+        const pendientes = Store.getBonosPendientesParaUsuario(user.username);
+        if (pendientes.length > 0) {
+            View.mostrarModalFelicitacionExtra(pendientes[0]);
+        }
+    },
+
+    async confirmarLecturaFelicitacion() {
+        const user = Auth.getCurrentUser();
+        const bonoId = document.getElementById("felicitacionBonoId")?.value;
+        View.cerrarModalFelicitacionExtra();
+
+        if (user && bonoId) {
+            await Store.marcarBonoVisto(bonoId, user.username);
+            setTimeout(() => this.verificarNotificacionesBonosExtra(), 300);
+        }
     },
 
     // ---------- Navegación y Menú lateral ----------
@@ -136,7 +158,6 @@ const AppController = {
         if (viewTarget === "denuncias") View.renderModuloDenuncias();
         if (viewTarget === "estadisticas") View.renderEstadisticas();
 
-        // En pantallas móviles (< 768px), cerrar el menú al cambiar de vista
         const sidebar = document.getElementById("sidebar");
         const overlay = document.getElementById("sidebarOverlay");
         const appContainer = document.getElementById("appContainer");
@@ -153,7 +174,6 @@ const AppController = {
         const toggleBtn = document.getElementById("menuToggle");
         const appContainer = document.getElementById("appContainer");
 
-        // Estado inicial por defecto en PC (abierto)
         if (window.innerWidth >= 768) {
             if (sidebar) sidebar.classList.add("open");
             if (appContainer) appContainer.classList.add("sidebar-open");
@@ -210,14 +230,14 @@ const AppController = {
         View.renderRanking("rango", desde, hasta);
     },
 
-    // ---------- Puntos y Anuncio Admin ----------
-    guardarPuntosActividad(actividadId, puntos) {
+    // ---------- Puntos, Límites, Bonos Extra y Solicitudes de Fecha (Admin) ----------
+    async guardarPuntosActividad(actividadId, puntos, maxDiario = undefined) {
         const user = Auth.getCurrentUser();
         const isAdmin = user && (user.role === "admin" || user.username === "admin");
         if (!isAdmin) { showToast("❌ Acción solo permitida para el Administrador", true); return; }
-        if (Store.updatePuntosActividad(actividadId, puntos)) {
+        if (await Store.updatePuntosActividad(actividadId, puntos, maxDiario)) {
             View.renderAll();
-            showToast("✅ Puntos guardados correctamente");
+            showToast("✅ Puntos y límite diario guardados");
         }
     },
 
@@ -226,30 +246,57 @@ const AppController = {
         const isAdmin = user && (user.role === "admin" || user.username === "admin");
         if (!isAdmin) { showToast("❌ Acción solo permitida para el Administrador", true); return; }
 
-        // Forzar blur en todos los inputs para que el teclado virtual confirme valores
         Store.data.actividades.forEach(a => {
             const el = document.getElementById(`inputPuntos_${a.id}`);
+            const elMax = document.getElementById(`inputMaxDiario_${a.id}`);
             if (el) el.blur();
+            if (elMax) elMax.blur();
         });
 
-        // Pequeño delay (150ms) para que el blur confirme los valores en móvil
-        setTimeout(() => {
+        setTimeout(async () => {
             let actualizados = 0;
-            Store.data.actividades.forEach(a => {
+            for (const a of Store.data.actividades) {
                 const el = document.getElementById(`inputPuntos_${a.id}`);
+                const elMax = document.getElementById(`inputMaxDiario_${a.id}`);
                 if (el) {
                     const nuevoPts = Math.max(0, parseInt(el.value, 10) || 0);
-                    if (Store.updatePuntosActividad(a.id, nuevoPts)) actualizados++;
+                    const nuevoMax = elMax ? Math.max(0, parseInt(elMax.value, 10) || 0) : (a.maxDiario || 0);
+                    if (await Store.updatePuntosActividad(a.id, nuevoPts, nuevoMax)) actualizados++;
                 }
-            });
+            }
 
             if (actualizados > 0) {
                 View.renderAll();
-                showToast(`✅ ${actualizados} actividad${actualizados > 1 ? 'es' : ''} guardada${actualizados > 1 ? 's' : ''} correctamente`);
+                showToast(`✅ ${actualizados} actividad${actualizados > 1 ? "es" : ""} actualizada${actualizados > 1 ? "s" : ""}`);
             } else {
                 showToast("⚠️ No se encontraron actividades para guardar", true);
             }
         }, 150);
+    },
+
+    async otorgarPuntosExtraAdmin() {
+        const hijoId = document.getElementById("bonoExtraHijoId")?.value;
+        const puntos = document.getElementById("bonoExtraPuntos")?.value;
+        const usuarioDestino = document.getElementById("bonoExtraUsuarioDestino")?.value || "";
+        const motivo = document.getElementById("bonoExtraMotivo")?.value || "";
+
+        const res = await Store.otorgarPuntosExtra({ hijoId, puntos, motivo, usuarioDestino });
+        if (!res.ok) {
+            showToast(`❌ ${res.msg}`, true);
+            return;
+        }
+
+        const form = document.getElementById("formPuntosExtra");
+        if (form) form.reset();
+        View.renderAll();
+        showToast(`🎉 +${res.bono.puntos} pts extra otorgados a ${res.bono.hijoNombre}`);
+    },
+
+    async responderSolicitudFechaAdmin(solicitudId, estado) {
+        if (await Store.responderSolicitudFecha(solicitudId, estado)) {
+            View.renderAll();
+            showToast(estado === "aprobado" ? "✅ Solicitud de fecha aprobada" : "❌ Solicitud de fecha rechazada");
+        }
     },
 
     guardarAnuncio(activo, titulo, mensaje) {
@@ -257,7 +304,6 @@ const AppController = {
         const isAdmin = user && (user.role === "admin" || user.username === "admin");
         if (!isAdmin) { showToast("❌ Acción solo permitida para el Administrador", true); return; }
 
-        // Leer valores directamente del DOM con blur() para garantizar valor correcto en móvil
         const checkboxEl = document.getElementById("anuncioActivoInput");
         const tituloEl   = document.getElementById("anuncioTituloInput");
         const mensajeEl  = document.getElementById("anuncioMensajeInput");
@@ -270,20 +316,24 @@ const AppController = {
         const mensajeFinal = mensajeEl   ? mensajeEl.value.trim()  : mensaje;
 
         Store.updateAnuncio(activoFinal, tituloFinal, mensajeFinal);
-        showToast(`✅ Anuncio ${activoFinal ? 'activado' : 'desactivado'} y guardado`);
+        showToast(`✅ Anuncio ${activoFinal ? "activado" : "desactivado"} y guardado`);
     },
 
     // ---------- Recompensas ----------
-    solicitarCanje(recompensaId, hijoId) {
+    async solicitarCanje(recompensaId, hijoId) {
         const user = Auth.getCurrentUser();
         if (!user) return;
-        if (!hijoId) { showToast("⚠️ Selecciona un hijo para solicitar el canje", true); return; }
+        if (!hijoId) {
+            showToast("⚠️ Puntos insuficientes o no seleccionaste un hijo válido", true);
+            return;
+        }
 
-        const res = Store.solicitarCanje(parseInt(hijoId, 10), parseInt(recompensaId, 10), user.username);
+        const res = await Store.solicitarCanje(parseInt(hijoId, 10), parseInt(recompensaId, 10), user.username);
         if (!res.ok) {
             showToast(`❌ ${res.msg}`, true);
         } else {
             View.renderRecompensas();
+            View.renderRanking(this.rankingFiltroActual);
             showToast("🎉 ¡Solicitud de canje enviada a aprobación!");
             if (typeof confetti === "function") confetti({ particleCount: 80, spread: 60, origin: { y: 0.7 } });
         }
@@ -297,7 +347,7 @@ const AppController = {
             return;
         }
 
-        showToast("⏳ Enviando propuesta...");
+        showToast("⏳ Verificando saldo y enviando propuesta...");
         const res = await Store.solicitarCanjeEspecial({
             hijoId: parseInt(hijoId, 10),
             nombrePremio,
@@ -309,6 +359,7 @@ const AppController = {
             showToast(`❌ ${res.msg}`, true);
         } else {
             View.renderRecompensas();
+            View.renderRanking(this.rankingFiltroActual);
             const form = document.getElementById("formPremioEspecial");
             if (form) form.reset();
             showToast("✨ Propuesta enviada correctamente a la Administración");
@@ -358,11 +409,11 @@ const AppController = {
         }
     },
 
-    responderCanje(canjeId, estado) {
+    async responderCanje(canjeId, estado) {
         const user = Auth.getCurrentUser();
         const isAdmin = user && (user.role === "admin" || user.username === "admin");
         if (!isAdmin) { showToast("❌ Solo el admin puede responder canjes", true); return; }
-        if (Store.responderCanje(canjeId, estado)) {
+        if (await Store.responderCanje(canjeId, estado)) {
             View.renderRecompensas();
             View.renderRanking(this.rankingFiltroActual);
             showToast(estado === "aprobado" ? "✅ Canje aprobado con éxito" : "❌ Canje rechazado");
@@ -385,22 +436,78 @@ const AppController = {
 
             const btnSubmit = e.target.querySelector("button[type=submit]");
             if (btnSubmit) btnSubmit.disabled = true;
-            showToast("⏳ Guardando actividad...");
+            showToast("⏳ Validando y guardando...");
 
-            const res = await Store.addRegistro({ hijoId, actividadId, descripcion, fechaHora, usuario: user ? user.username : "anonimo" });
+            const res = await Store.addRegistro({
+                hijoId,
+                actividadId,
+                descripcion,
+                fechaHora,
+                usuario: user ? user.username : "anonimo"
+            });
+
+            if (btnSubmit) btnSubmit.disabled = false;
+
+            if (!res.ok) {
+                if (res.fueraDeFecha) {
+                    showToast(`⛔ ${res.msg}`, true);
+                    if (confirm(`${res.msg}\n\n¿Deseas enviar ahora una solicitud al Administrador para habilitar esa fecha?`)) {
+                        View.abrirModalSolicitudFecha({
+                            hijoId,
+                            actividadId,
+                            fechaSolicitada: res.fechaSolicitada,
+                            descripcion
+                        });
+                    }
+                    return;
+                }
+                if (res.limiteExcedido) {
+                    alert(`⚠️ Límite diario alcanzado\n\n${res.msg}`);
+                    showToast(`⛔ ${res.msg}`, true);
+                    return;
+                }
+                showToast(`❌ ${res.msg || "No se pudo guardar"}`, true);
+                return;
+            }
+
             View.renderAll();
             e.target.reset();
             document.getElementById("fechaHoraActividad").value = getFechaHoraLocal();
 
             const pts = Store.getPuntosActividad(actividadId);
-            if (res && res.esDuplicado) {
-                showToast(`⚠️ Atención: Esta actividad ya fue registrada hoy para este hijo. Guardada con advertencia (+${pts} pts)`, true);
-            } else {
-                showToast(`✅ Actividad guardada correctamente (+${pts} pts)`);
-            }
-            if (btnSubmit) btnSubmit.disabled = false;
+            showToast(`✅ Actividad guardada correctamente (+${pts} pts)`);
             if (typeof confetti === "function") confetti({ particleCount: 60, spread: 50, origin: { y: 0.7 } });
         });
+
+        const formSolFecha = document.getElementById("formSolicitudFecha");
+        if (formSolFecha) {
+            formSolFecha.addEventListener("submit", async e => {
+                e.preventDefault();
+                const user = Auth.getCurrentUser();
+                const hijoId = document.getElementById("solFechaHijo").value;
+                const actividadId = document.getElementById("solFechaActividad").value;
+                const fechaSolicitada = document.getElementById("solFechaValor").value;
+                const descripcion = document.getElementById("solFechaMotivo").value.trim();
+
+                const res = await Store.solicitarFechaEspecial({
+                    hijoId,
+                    actividadId,
+                    fechaSolicitada,
+                    descripcion,
+                    usuario: user ? user.username : "anonimo"
+                });
+
+                if (!res.ok) {
+                    showToast(`❌ ${res.msg}`, true);
+                    return;
+                }
+
+                formSolFecha.reset();
+                View.cerrarModalSolicitudFecha();
+                View.renderAll();
+                showToast("📨 Solicitud enviada al Administrador");
+            });
+        }
 
         const formDen = document.getElementById("formDenunciaDirecta");
         if (formDen) {
@@ -441,8 +548,9 @@ const AppController = {
         document.getElementById("formActividadGestion").addEventListener("submit", e => {
             e.preventDefault();
             const nombre = document.getElementById("nombreActividad").value.trim();
+            const maxDiario = document.getElementById("maxDiarioActividad")?.value || 0;
             if (!nombre) { showToast("⚠️ Ingresa un nombre", true); return; }
-            Store.addActividad(nombre, 0);
+            Store.addActividad(nombre, 0, maxDiario);
             View.renderAll();
             e.target.reset();
             showToast("✅ Actividad creada");
@@ -480,6 +588,15 @@ const AppController = {
             const descripcion = document.getElementById("editDescripcion").value.trim();
             const fechaHora = document.getElementById("editFechaHora").value;
             if (!hijoId || !actividadId || !fechaHora) { showToast("⚠️ Completa todos los campos", true); return; }
+
+            if (!isAdmin) {
+                const checkFecha = Store.validarFechaRegistro(fechaHora, user.username);
+                if (!checkFecha.ok) {
+                    showToast(`⛔ ${checkFecha.msg}`, true);
+                    return;
+                }
+            }
+
             if (!Store.updateRegistro(id, { hijoId, actividadId, descripcion: descripcion || "Sin descripción", fechaHora })) {
                 showToast("⚠️ Registro no encontrado", true); return;
             }
@@ -632,7 +749,7 @@ const AppController = {
             View.renderAll();
             const act = Store.data.actividades.find(a => a.id == id);
             const estadoText = (act && act.activa !== false) ? "habilitada" : "deshabilitada";
-            showToast(`✅ Actividad "${act ? act.nombre : ''}" ${estadoText}`);
+            showToast(`✅ Actividad "${act ? act.nombre : ""}" ${estadoText}`);
         }
     },
 
@@ -671,7 +788,7 @@ const AppController = {
             View.renderRecompensas();
             const rec = Store.data.recompensas.find(r => r.id == id);
             const estadoText = (rec && rec.activa !== false) ? "habilitado" : "deshabilitado";
-            showToast(`✅ Premio "${rec ? rec.nombre : ''}" ${estadoText}`);
+            showToast(`✅ Premio "${rec ? rec.nombre : ""}" ${estadoText}`);
         }
     },
 
@@ -707,12 +824,21 @@ const AppController = {
         View.abrirModalEditar(registro);
     },
 
-    // ---------- Sincronización manual (botón 🔄 del topbar) ----------
+    // ---------- Sincronización manual ----------
     sincronizarAhora() {
         View.updateSyncStatus("syncing", "Sincronizando...");
         Store.loadFromSupabase()
-            .then(() => { View.renderAll(); View.updateSyncStatus("online", "Conectado"); showToast("🔄 Datos actualizados"); })
-            .catch(err => { console.error(err); View.updateSyncStatus("offline", "Offline"); showToast("❌ Error al sincronizar", true); });
+            .then(() => {
+                View.renderAll();
+                View.updateSyncStatus("online", "Conectado");
+                this.verificarNotificacionesBonosExtra();
+                showToast("🔄 Datos actualizados");
+            })
+            .catch(err => {
+                console.error(err);
+                View.updateSyncStatus("offline", "Offline");
+                showToast("❌ Error al sincronizar", true);
+            });
     },
 
     // ---------- Exportar PDF ----------
@@ -738,7 +864,6 @@ const AppController = {
         }
 
         lista = Store.ordenarPorFechaReciente(lista);
-
         if (lista.length === 0) { showToast("No hay datos para exportar", true); return; }
 
         const contenedor = document.createElement("div");
@@ -807,13 +932,16 @@ const AppController = {
     async init() {
         this.initMenu();
         this.initForms();
-        Store.subscribeRealtime(() => { View.renderAll(); showToast("🔄 Datos sincronizados en tiempo real"); });
+        Store.subscribeRealtime(() => {
+            View.renderAll();
+            this.verificarNotificacionesBonosExtra();
+            showToast("🔄 Datos sincronizados en tiempo real");
+        });
         Auth.subscribeRealtime(() => {
             const user = Auth.getCurrentUser();
             if (user && user.role === "admin") this._refrescarAdmin();
         });
 
-        // 1. Restaurar sesión activa de inmediato desde localStorage para evitar deslogueos al recargar
         const user = Auth.getCurrentUser();
         if (user) {
             View.setUserDisplayName(user.username);
@@ -822,7 +950,6 @@ const AppController = {
             View.mostrarLogin();
         }
 
-        // 2. Cargar usuarios remotos de Supabase en segundo plano para actualizar estado
         try {
             await Auth.load();
             if (user) {
