@@ -154,6 +154,7 @@ const AppController = {
         if (viewTarget === "completo") View.renderReporteCompleto();
         if (viewTarget === "ranking") View.renderRanking(this.rankingFiltroActual);
         if (viewTarget === "recompensas") View.renderRecompensas();
+        if (viewTarget === "actividades") View.renderActividadesGestion(Store.data.actividades);
         if (viewTarget === "puntos-config") View.renderPuntosConfig();
         if (viewTarget === "denuncias") View.renderModuloDenuncias();
         if (viewTarget === "estadisticas") View.renderEstadisticas();
@@ -247,40 +248,13 @@ const AppController = {
         }
     },
 
-    async guardarEdicionActividad(actividadId) {
-        const user = Auth.getCurrentUser();
-        const isAdmin = user && (user.role === "admin" || user.username === "admin");
-        if (!isAdmin) { showToast("❌ Acción solo permitida para el Administrador", true); return; }
-
-        const elNom = document.getElementById(`inputEditNombreAct_${actividadId}`);
-        const elMax = document.getElementById(`inputEditMaxAct_${actividadId}`);
-        if (elNom) elNom.blur();
-        if (elMax) elMax.blur();
-
-        const nuevoNombre = elNom ? elNom.value.trim() : "";
-        const nuevoMax = elMax ? Math.max(0, parseInt(elMax.value, 10) || 0) : 0;
-
-        if (!nuevoNombre) {
-            showToast("⚠️ Ingresa un nombre válido para la actividad", true);
-            return;
-        }
-
-        const act = Store.data.actividades.find(a => a.id == actividadId);
-        if (!act) return;
-
-        if (await Store.updatePuntosActividad(actividadId, act.puntos, nuevoMax, nuevoNombre)) {
-            View.renderAll();
-            showToast("✅ Nombre y límite diario actualizados");
-        }
-    },
-
     async guardarTodosPuntos() {
         const user = Auth.getCurrentUser();
         const isAdmin = user && (user.role === "admin" || user.username === "admin");
         if (!isAdmin) { showToast("❌ Acción solo permitida para el Administrador", true); return; }
 
         const btnMaster = document.getElementById("btnGuardarTodosPuntos");
-        const textoOriginal = btnMaster ? btnMaster.innerHTML : "💾 Guardar Todos los Puntos y Límites";
+        const textoOriginal = btnMaster ? btnMaster.innerHTML : "💾 Guardar Todos los Cambios";
 
         if (btnMaster) {
             btnMaster.disabled = true;
@@ -294,6 +268,9 @@ const AppController = {
             const elNom = document.getElementById(`inputNombreAct_${a.id}`);
             const elPts = document.getElementById(`inputPuntos_${a.id}`);
             const elMax = document.getElementById(`inputMaxDiario_${a.id}`);
+
+            // Si la lista está filtrada por búsqueda, los inputs ocultos no están en el DOM
+            if (!elNom && !elPts && !elMax) return;
 
             if (elNom) elNom.blur();
             if (elPts) elPts.blur();
@@ -619,14 +596,19 @@ const AppController = {
             showToast("✅ Hijo agregado");
         });
 
-        document.getElementById("formActividadGestion").addEventListener("submit", e => {
+        document.getElementById("formActividadGestion").addEventListener("submit", async e => {
             e.preventDefault();
             const nombre = document.getElementById("nombreActividad").value.trim();
+            const puntos = document.getElementById("puntosNuevaActividad")?.value || 0;
             const maxDiario = document.getElementById("maxDiarioActividad")?.value || 0;
             if (!nombre) { showToast("⚠️ Ingresa un nombre", true); return; }
-            Store.addActividad(nombre, 0, maxDiario);
+            await Store.addActividad(nombre, puntos, maxDiario);
             View.renderAll();
             e.target.reset();
+            const ptsEl = document.getElementById("puntosNuevaActividad");
+            const maxEl = document.getElementById("maxDiarioActividad");
+            if (ptsEl) ptsEl.value = 5;
+            if (maxEl) maxEl.value = 0;
             showToast("✅ Actividad creada");
         });
 
