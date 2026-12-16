@@ -2,7 +2,6 @@
 // 🎨 VISTA: RENDERIZADO DEL DOM
 // ============================================================
 const View = {
-    // ---------- Login / App shell ----------
     mostrarLogin() {
         const form = document.getElementById("loginForm");
         if (form) form.reset();
@@ -70,6 +69,64 @@ const View = {
         if (modal) modal.classList.remove("active");
     },
 
+    // ---------- Modal Felicitación Puntos Extra ----------
+    mostrarModalFelicitacionExtra(bono) {
+        if (!bono) return;
+        const modal = document.getElementById("modalFelicitacionExtra");
+        if (!modal) return;
+
+        const subEl = document.getElementById("felicitacionSubtitulo");
+        const ptsEl = document.getElementById("felicitacionPuntosBadge");
+        const motEl = document.getElementById("felicitacionMotivo");
+        const idEl = document.getElementById("felicitacionBonoId");
+
+        if (subEl) {
+            subEl.innerHTML = `El Administrador otorgó una recompensa extra para <strong>👤 ${bono.hijoNombre || Store.getNombreHijo(bono.hijoId)}</strong>`;
+        }
+        if (ptsEl) {
+            ptsEl.textContent = `⭐ +${bono.puntos} PUNTOS EXTRA`;
+        }
+        if (motEl) {
+            motEl.textContent = `💬 "${bono.motivo}"`;
+        }
+        if (idEl) {
+            idEl.value = bono.id;
+        }
+
+        modal.classList.add("active");
+        if (typeof confetti === "function") {
+            confetti({ particleCount: 110, spread: 75, origin: { y: 0.6 } });
+        }
+    },
+
+    cerrarModalFelicitacionExtra() {
+        const modal = document.getElementById("modalFelicitacionExtra");
+        if (modal) modal.classList.remove("active");
+    },
+
+    // ---------- Modal Solicitud de Fecha ----------
+    abrirModalSolicitudFecha(datosIniciales = {}) {
+        const modal = document.getElementById("modalSolicitudFecha");
+        if (!modal) return;
+
+        const selHijo = document.getElementById("solFechaHijo");
+        const selAct = document.getElementById("solFechaActividad");
+        const inpFecha = document.getElementById("solFechaValor");
+        const inpMotivo = document.getElementById("solFechaMotivo");
+
+        if (selHijo && datosIniciales.hijoId) selHijo.value = datosIniciales.hijoId;
+        if (selAct && datosIniciales.actividadId) selAct.value = datosIniciales.actividadId;
+        if (inpFecha) inpFecha.value = datosIniciales.fechaSolicitada || "";
+        if (inpMotivo) inpMotivo.value = datosIniciales.descripcion || "";
+
+        modal.classList.add("active");
+    },
+
+    cerrarModalSolicitudFecha() {
+        const modal = document.getElementById("modalSolicitudFecha");
+        if (modal) modal.classList.remove("active");
+    },
+
     // ---------- Modal Cambiar Contraseña ----------
     abrirModalCambiarPassword() {
         const modal = document.getElementById("modalCambiarPassword");
@@ -83,7 +140,6 @@ const View = {
         if (modal) modal.classList.remove("active");
     },
 
-    // ---------- Estado de sincronización ----------
     updateSyncStatus(state, text) {
         const dot = document.getElementById("statusDot");
         const label = document.getElementById("statusText");
@@ -94,7 +150,7 @@ const View = {
     aplicarRolUsuario(user) {
         const adminPanel = document.getElementById("adminPanelGroup");
         const roleBadge = document.getElementById("userRoleBadge");
-        const esAdmin = user.role === "admin";
+        const esAdmin = user.role === "admin" || user.username === "admin";
         adminPanel.style.display = esAdmin ? "block" : "none";
         roleBadge.textContent = esAdmin ? "Administrador" : "Usuario";
         roleBadge.className = esAdmin ? "role-badge admin" : "role-badge user";
@@ -107,6 +163,11 @@ const View = {
 
         const btnPass = document.getElementById("btnCambiarMiPassword");
         if (btnPass) btnPass.style.display = esAdmin ? "flex" : "none";
+
+        const avisoReglas = document.getElementById("avisoReglasRegistro");
+        if (avisoReglas) {
+            avisoReglas.style.display = esAdmin ? "none" : "flex";
+        }
 
         document.querySelectorAll('[data-view="hijos"]').forEach(el => el.style.display = esAdmin ? "flex" : "none");
         document.querySelectorAll('[data-view="actividades"]').forEach(el => el.style.display = esAdmin ? "flex" : "none");
@@ -156,21 +217,20 @@ const View = {
         container.innerHTML = html;
     },
 
-    // ---------- Contadores generales ----------
     actualizarContadores(data) {
         document.getElementById("hijosCount").textContent = data.hijos.length;
         document.getElementById("actividadesCount").textContent = data.actividades.length;
         document.getElementById("totalRegistros").textContent = data.registros.length;
 
-        const denunciasEl = document.getElementById("denunciasCount");
-        if (denunciasEl) {
-            const pendientes = (data.denuncias || []).filter(d => !d.atendida).length;
-            denunciasEl.textContent = pendientes;
-            denunciasEl.style.background = pendientes > 0 ? "#ef4444" : "rgba(255,255,255,0.2)";
+        const solPendientesEl = document.getElementById("solicitudesFechaCount");
+        if (solPendientesEl) {
+            const pendSol = (data.solicitudesFecha || []).filter(s => s.estado === "pendiente").length;
+            solPendientesEl.textContent = pendSol;
+            solPendientesEl.style.background = pendSol > 0 ? "#ef4444" : "rgba(74,108,247,.3)";
+            solPendientesEl.style.color = pendSol > 0 ? "#fff" : "#4a6cf7";
         }
     },
 
-    // ---------- Selects (hijo / actividad) ----------
     populateSelects(data) {
         let hijosHtml = '<option value="">Seleccionar...</option>';
         data.hijos.forEach(h => {
@@ -182,14 +242,24 @@ const View = {
 
         data.actividades.forEach(a => {
             const pts = a.puntos || 0;
+            const maxD = a.maxDiario || 0;
+            const limiteTxt = maxD > 0 ? ` · Máx ${maxD}/día` : "";
             const esActiva = a.activa !== false;
             if (esActiva) {
-                actHtmlNew += `<option value="${a.id}">${a.nombre} (⭐ ${pts} pts)</option>`;
+                actHtmlNew += `<option value="${a.id}">${a.nombre} (⭐ ${pts} pts${limiteTxt})</option>`;
             }
-            actHtmlEdit += `<option value="${a.id}">${a.nombre} (⭐ ${pts} pts)${esActiva ? '' : ' [Deshabilitada]'}</option>`;
+            actHtmlEdit += `<option value="${a.id}">${a.nombre} (⭐ ${pts} pts${limiteTxt})${esActiva ? "" : " [Deshabilitada]"}</option>`;
         });
 
-        ["selectHijo", "selectHijoReporte", "editSelectHijo", "selectHijoPremioEspecial", "selectHijoFiltroDenuncia", "selectHijoEstadisticas"].forEach(id => {
+        [
+            "selectHijo",
+            "selectHijoReporte",
+            "editSelectHijo",
+            "selectHijoPremioEspecial",
+            "selectHijoFiltroDenuncia",
+            "selectHijoEstadisticas",
+            "solFechaHijo"
+        ].forEach(id => {
             const el = document.getElementById(id);
             if (el) el.innerHTML = hijosHtml;
         });
@@ -197,13 +267,69 @@ const View = {
         const elNew = document.getElementById("selectActividad");
         if (elNew) elNew.innerHTML = actHtmlNew;
 
+        const elSolAct = document.getElementById("solFechaActividad");
+        if (elSolAct) elSolAct.innerHTML = actHtmlNew;
+
         const elEdit = document.getElementById("editSelectActividad");
         if (elEdit) elEdit.innerHTML = actHtmlEdit;
 
         const fEl = document.getElementById("fechaHoraActividad");
-        if (fEl && !fEl.value) fEl.value = getFechaHoraLocal();
+        if (fEl) {
+            if (!fEl.value) fEl.value = getFechaHoraLocal();
+            const user = Auth.getCurrentUser();
+            const esAdmin = user && (user.role === "admin" || user.username === "admin");
+            if (!esAdmin) {
+                const hoy = getFechaLocal();
+                fEl.min = `${hoy}T00:00`;
+                fEl.max = `${hoy}T23:59`;
+            } else {
+                fEl.removeAttribute("min");
+                fEl.removeAttribute("max");
+            }
+        }
 
         this.actualizarSelectRegistrosDenuncia();
+        this.renderMisSolicitudesFecha();
+    },
+
+    renderMisSolicitudesFecha() {
+        const container = document.getElementById("misSolicitudesFechaContainer");
+        if (!container) return;
+        const user = Auth.getCurrentUser();
+        if (!user || user.role === "admin" || user.username === "admin") {
+            container.innerHTML = "";
+            return;
+        }
+
+        const mias = (Store.data.solicitudesFecha || []).filter(s => s.usuario === user.username);
+        if (mias.length === 0) {
+            container.innerHTML = "";
+            return;
+        }
+
+        const badges = {
+            pendiente: `<span style="background:#fef9c3;color:#b45309;padding:2px 8px;border-radius:10px;font-size:11px;font-weight:700;">⏳ Pendiente</span>`,
+            aprobado: `<span style="background:#dcfce7;color:#15803d;padding:2px 8px;border-radius:10px;font-size:11px;font-weight:700;">✅ Aprobada (ya puedes registrar esa fecha)</span>`,
+            rechazado: `<span style="background:#fee2e2;color:#b91c1c;padding:2px 8px;border-radius:10px;font-size:11px;font-weight:700;">❌ Rechazada</span>`
+        };
+
+        let html = `<div class="admin-panel"><h3>📨 Mis Solicitudes de Registro en Otra Fecha</h3>`;
+        mias.slice(0, 10).forEach(s => {
+            html += `
+                <div class="user-item" style="margin-bottom:8px;">
+                    <div class="user-data" style="flex-direction:column;align-items:flex-start;gap:4px;">
+                        <div>
+                            <strong>📆 Fecha solicitada: ${formatearFechaMostrar(s.fechaSolicitada)}</strong>
+                            ${s.hijoId ? ` · 👤 ${Store.getNombreHijo(s.hijoId)}` : ""}
+                            ${s.actividadId ? ` · 🎯 ${Store.getNombreActividad(s.actividadId)}` : ""}
+                        </div>
+                        <div style="font-size:12px;color:#475569;">💬 ${s.descripcion}</div>
+                        <div>${badges[s.estado] || badges.pendiente}</div>
+                    </div>
+                </div>`;
+        });
+        html += `</div>`;
+        container.innerHTML = html;
     },
 
     actualizarSelectRegistrosDenuncia() {
@@ -265,20 +391,24 @@ const View = {
         if (actividades.length === 0) { container.innerHTML = '<div class="empty-state"><p>No hay actividades registradas</p></div>'; return; }
         container.innerHTML = actividades.map(a => {
             const esActiva = a.activa !== false;
+            const maxD = a.maxDiario || 0;
             return `
             <div class="child-card">
                 <div class="child-info">
-                    <div class="child-name" style="display:flex;align-items:center;gap:8px;">
+                    <div class="child-name" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
                         <span>🎯 ${a.nombre}</span>
-                        <span style="font-size:11px;padding:2px 8px;border-radius:12px;font-weight:700;background:${esActiva ? '#dcfce7' : '#fee2e2'};color:${esActiva ? '#16a34a' : '#dc2626'};">
-                            ${esActiva ? '🟢 Habilitada' : '🔴 Deshabilitada'}
+                        <span style="font-size:11px;padding:2px 8px;border-radius:12px;font-weight:700;background:${esActiva ? "#dcfce7" : "#fee2e2"};color:${esActiva ? "#16a34a" : "#dc2626"};">
+                            ${esActiva ? "🟢 Habilitada" : "🔴 Deshabilitada"}
                         </span>
                     </div>
-                    <div class="child-age">Valor actual: <strong>⭐ ${a.puntos || 0} pts</strong></div>
+                    <div class="child-age">
+                        Valor actual: <strong>⭐ ${a.puntos || 0} pts</strong> · 
+                        Límite diario: <strong>${maxD > 0 ? maxD + " por día" : "Sin límite"}</strong>
+                    </div>
                 </div>
                 <div style="display:flex;gap:6px;">
-                    <button class="btn-block" style="background:${esActiva ? '#f59e0b' : '#10b981'};color:#fff;padding:6px 12px;font-size:12px;border:none;border-radius:10px;cursor:pointer;" onclick="AppController.toggleEstadoActividad(${a.id})">
-                        ${esActiva ? '🚫 Deshabilitar' : '✅ Habilitar'}
+                    <button class="btn-block" style="background:${esActiva ? "#f59e0b" : "#10b981"};color:#fff;padding:6px 12px;font-size:12px;border:none;border-radius:10px;cursor:pointer;" onclick="AppController.toggleEstadoActividad(${a.id})">
+                        ${esActiva ? "🚫 Deshabilitar" : "✅ Habilitar"}
                     </button>
                     <button class="btn-delete" onclick="AppController.eliminarActividadGestion(${a.id})">Eliminar</button>
                 </div>
@@ -286,15 +416,85 @@ const View = {
         }).join("");
     },
 
-    // ---------- Configuración de Puntos y Anuncio (Admin) ----------
+    // ---------- Configuración de Puntos, Límites, Bonos Extra y Solicitudes de Fecha (Admin) ----------
     renderPuntosConfig() {
         const container = document.getElementById("puntosConfigLista");
         if (!container) return;
-        const actividades = Store.data.actividades;
+        const actividades = Store.data.actividades || [];
+        const hijos = Store.data.hijos || [];
+        const users = (typeof Auth !== "undefined" ? Auth.getUsers() : []).filter(u => u.role !== "admin" && u.approved && !u.blocked);
+        const solicitudesFecha = (Store.data.solicitudesFecha || []).filter(s => s.estado === "pendiente");
         const anuncio = Store.data.anuncio || { activo: true, titulo: "📢 Anuncio", mensaje: "" };
 
+        const hijosOptions = hijos.map(h => `<option value="${h.id}">👤 ${h.nombre}</option>`).join("");
+        const usersOptions = `<option value="">Todos los usuarios aprobados</option>` +
+            users.map(u => `<option value="${u.username}">@${u.username}</option>`).join("");
+
         let html = `
-            <!-- PANEL: MENSAJE DE BIENVENIDA -->
+            <!-- PANEL 1: OTORGAR PUNTOS DE RECOMPENSA EXTRA -->
+            <div class="admin-panel" style="margin-bottom:20px;background:linear-gradient(135deg,#fffbeb,#fef3c7);border:1px solid #fcd34d;">
+                <h3 style="color:#b45309;">🎁 Otorgar Puntos de Recompensa Extra (Con Felicitación)</h3>
+                <p style="color:#78350f;font-size:13px;margin-bottom:12px;">Premia un logro especial con puntos extra. Al usuario le llegará una notificación de felicitaciones con el detalle:</p>
+                <form id="formPuntosExtra" onsubmit="event.preventDefault(); AppController.otorgarPuntosExtraAdmin();">
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label style="color:#92400e;">👤 Hijo Beneficiado</label>
+                            <select id="bonoExtraHijoId" required>
+                                <option value="">Seleccionar hijo...</option>
+                                ${hijosOptions}
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label style="color:#92400e;">⭐ Puntos Extra</label>
+                            <input type="number" id="bonoExtraPuntos" min="1" max="5000" placeholder="Ej: 25" required>
+                        </div>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label style="color:#92400e;">📨 Notificar a Usuario</label>
+                            <select id="bonoExtraUsuarioDestino">
+                                ${usersOptions}
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label style="color:#92400e;">💬 Motivo / Mensaje de Felicitación</label>
+                            <input type="text" id="bonoExtraMotivo" placeholder="Ej: ¡Felicidades por ayudar sin que te lo pidan!" required>
+                        </div>
+                    </div>
+                    <button type="submit" class="btn-primary" style="background:linear-gradient(135deg,#f59e0b,#d97706);">🎉 Otorgar Puntos Extra y Notificar</button>
+                </form>
+            </div>
+
+            <!-- PANEL 2: SOLICITUDES DE REGISTRO EN FECHAS ANTERIORES -->
+            <div class="admin-panel" style="margin-bottom:20px;background:#eff6ff;border:1px solid #bfdbfe;">
+                <h3 style="color:#1e40af;">📅 Solicitudes de Registro Fuera de Fecha (${solicitudesFecha.length})</h3>
+                <p style="color:#1e3a8a;font-size:13px;margin-bottom:12px;">Aprueba o rechaza peticiones de usuarios para registrar actividades en fechas distintas a hoy:</p>`;
+
+        if (solicitudesFecha.length === 0) {
+            html += `<p style="color:#64748b;font-size:13px;margin:0;">No hay solicitudes de fecha pendientes.</p>`;
+        } else {
+            solicitudesFecha.forEach(s => {
+                html += `
+                    <div class="user-item" style="background:#fff;border:1px solid #dbeafe;">
+                        <div class="user-data" style="flex:1;flex-direction:column;align-items:flex-start;gap:4px;">
+                            <div>
+                                <strong>@${s.usuario}</strong> solicita registrar en <strong>📆 ${formatearFechaMostrar(s.fechaSolicitada)}</strong>
+                                ${s.hijoId ? ` · 👤 ${Store.getNombreHijo(s.hijoId)}` : ""}
+                                ${s.actividadId ? ` · 🎯 ${Store.getNombreActividad(s.actividadId)}` : ""}
+                            </div>
+                            <div style="font-size:13px;color:#334155;">💬 "${s.descripcion}"</div>
+                            <div style="font-size:11px;color:#64748b;">Solicitado: ${(s.fechaSolicitud || "").replace("T", " ")}</div>
+                        </div>
+                        <div class="actions">
+                            <button class="btn-approve" onclick="AppController.responderSolicitudFechaAdmin(${s.id}, 'aprobado')">✅ Aprobar Fecha</button>
+                            <button class="btn-delete-user" onclick="AppController.responderSolicitudFechaAdmin(${s.id}, 'rechazado')">❌ Rechazar</button>
+                        </div>
+                    </div>`;
+            });
+        }
+        html += `</div>
+
+            <!-- PANEL 3: MENSAJE DE BIENVENIDA -->
             <div class="admin-panel" style="margin-bottom:20px;">
                 <h3>📢 Mensaje de Bienvenida para Usuarios</h3>
                 <p style="color:#6b7a8f;font-size:13px;margin-bottom:12px;">Escribe un aviso para mostrar a todos los usuarios al iniciar sesión:</p>
@@ -307,11 +507,11 @@ const View = {
                 </div>
                 <div class="form-group" style="margin-bottom:10px;">
                     <label>Título del Anuncio</label>
-                    <input type="text" id="anuncioTituloInput" value="${anuncio.titulo || ''}" placeholder="Ej: 📢 ¡Novedad en el sistema!">
+                    <input type="text" id="anuncioTituloInput" value="${anuncio.titulo || ""}" placeholder="Ej: 📢 ¡Novedad en el sistema!">
                 </div>
                 <div class="form-group" style="margin-bottom:12px;">
                     <label>Mensaje del Anuncio</label>
-                    <textarea id="anuncioMensajeInput" rows="3" placeholder="Mensaje que verán los usuarios...">${anuncio.mensaje || ''}</textarea>
+                    <textarea id="anuncioMensajeInput" rows="3" placeholder="Mensaje que verán los usuarios...">${anuncio.mensaje || ""}</textarea>
                 </div>
                 <div style="display:flex;gap:10px;flex-wrap:wrap;">
                     <button class="btn-primary" style="width:auto;padding:10px 20px;" onclick="AppController.guardarAnuncio(document.getElementById('anuncioActivoInput').checked, document.getElementById('anuncioTituloInput').value, document.getElementById('anuncioMensajeInput').value)">💾 Guardar Anuncio</button>
@@ -319,89 +519,74 @@ const View = {
                 </div>
             </div>
 
-            <!-- PANEL: PUNTOS POR ACTIVIDAD -->
+            <!-- PANEL 4: PUNTOS Y LÍMITE DIARIO POR ACTIVIDAD -->
             <div class="admin-panel">
-                <h3>⚙️ Puntos por Tipo de Actividad</h3>
-                <p style="color:#6b7a8f;font-size:13px;margin-bottom:14px;">Define los puntos que ganarán los niños al realizar cada tarea:</p>
+                <h3>⚙️ Puntos y Cantidad Máxima Diaria por Actividad</h3>
+                <p style="color:#6b7a8f;font-size:13px;margin-bottom:14px;">Define los puntos por tarea y el máximo de registros permitidos por día (0 = sin límite diario):</p>
                 <div class="puntos-grid">`;
 
         if (actividades.length === 0) {
-            html += '<div class="empty-state"><p>No hay actividades registradas para configurar puntos</p></div>';
+            html += '<div class="empty-state"><p>No hay actividades registradas</p></div>';
         } else {
             actividades.forEach(a => {
                 const pts = a.puntos || 0;
+                const maxD = a.maxDiario || 0;
                 html += `
                     <div class="punto-item">
                         <div class="punto-info">
                             <span class="act-name">🎯 ${a.nombre}</span>
-                            <span id="ptsDisplay_${a.id}" style="font-size:12px;color:#6b7a8f;">Actual: <strong>${pts} pts</strong></span>
+                            <div id="ptsDisplay_${a.id}" style="font-size:12px;color:#6b7a8f;">
+                                Puntos: <strong>${pts} pts</strong> · Máx/día: <strong>${maxD > 0 ? maxD : "Sin límite"}</strong>
+                            </div>
                         </div>
-                        <div class="punto-input-group">
+                        <div class="punto-input-group" style="flex-wrap:wrap;">
+                            <label style="font-size:11px;color:#64748b;">Pts:</label>
                             <input
                                 type="number"
                                 id="inputPuntos_${a.id}"
                                 value="${pts}"
                                 min="0" max="1000"
                                 inputmode="numeric"
-                                pattern="[0-9]*"
-                                oninput="document.getElementById('ptsDisplay_${a.id}').innerHTML='Actual: <strong>' + (this.value||0) + ' pts</strong>'"
+                                title="Puntos por actividad"
+                            >
+                            <label style="font-size:11px;color:#64748b;">Máx/día:</label>
+                            <input
+                                type="number"
+                                id="inputMaxDiario_${a.id}"
+                                value="${maxD}"
+                                min="0" max="50"
+                                inputmode="numeric"
+                                title="Cantidad máxima diaria (0 = sin límite)"
                             >
                             <button class="btn-primary" style="width:auto;padding:6px 14px;font-size:13px;"
                                 onclick="(function(){
-                                    var el = document.getElementById('inputPuntos_${a.id}');
-                                    if(el){ el.blur(); AppController.guardarPuntosActividad(${a.id}, el.value); }
+                                    var elPts = document.getElementById('inputPuntos_${a.id}');
+                                    var elMax = document.getElementById('inputMaxDiario_${a.id}');
+                                    if(elPts) elPts.blur();
+                                    if(elMax) elMax.blur();
+                                    AppController.guardarPuntosActividad(${a.id}, elPts ? elPts.value : 0, elMax ? elMax.value : 0);
                                 })()">💾 Guardar</button>
                         </div>
                     </div>`;
             });
         }
+
         html += `
                 </div>
-                <!-- BOTÓN MAESTRO: GUARDAR TODO -->
-                <div style="
-                    margin-top: 18px;
-                    padding-top: 16px;
-                    border-top: 2px dashed #e2e8f0;
-                    display: flex;
-                    align-items: center;
-                    justify-content: space-between;
-                    flex-wrap: wrap;
-                    gap: 10px;
-                ">
-                    <p style="margin:0; font-size:12px; color:#6b7a8f;">
-                        💡 Guarda todos los cambios de puntos en una sola acción
-                    </p>
+                <div style="margin-top:18px;padding-top:16px;border-top:2px dashed #e2e8f0;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;">
+                    <p style="margin:0;font-size:12px;color:#6b7a8f;">💡 Guarda todos los puntos y límites diarios en una sola acción</p>
                     <button
                         id="btnGuardarTodosPuntos"
                         onclick="AppController.guardarTodosPuntos()"
-                        style="
-                            display: flex;
-                            align-items: center;
-                            gap: 8px;
-                            padding: 12px 24px;
-                            background: linear-gradient(135deg, #6366f1, #8b5cf6);
-                            color: white;
-                            border: none;
-                            border-radius: 12px;
-                            font-size: 15px;
-                            font-weight: 700;
-                            cursor: pointer;
-                            box-shadow: 0 4px 15px rgba(99,102,241,0.4);
-                            transition: all 0.2s ease;
-                            letter-spacing: 0.3px;
-                        "
-                        onmouseover="this.style.transform='translateY(-2px)'; this.style.boxShadow='0 6px 20px rgba(99,102,241,0.55)';"
-                        onmouseout="this.style.transform=''; this.style.boxShadow='0 4px 15px rgba(99,102,241,0.4)';"
-                    >
-                        💾 Guardar Todos los Puntos
+                        style="display:flex;align-items:center;gap:8px;padding:12px 24px;background:linear-gradient(135deg,#6366f1,#8b5cf6);color:white;border:none;border-radius:12px;font-size:15px;font-weight:700;cursor:pointer;box-shadow:0 4px 15px rgba(99,102,241,0.4);">
+                        💾 Guardar Todos los Puntos y Límites
                     </button>
                 </div>
             </div>
 
-            <!-- PANEL: HISTORIAL DE AUDITORÍA Y SEGURIDAD -->
+            <!-- PANEL 5: AUDITORÍA -->
             <div class="admin-panel" style="margin-top:20px;">
-                <h3>📜 Historial de Cambios de Puntos (Auditoría)</h3>
-                <p style="color:#6b7a8f;font-size:13px;margin-bottom:14px;">Registro en tiempo real de todas las modificaciones de puntos realizadas por los administradores:</p>
+                <h3>📜 Historial de Auditoría</h3>
                 <div class="audit-list">`;
 
         const logs = Store.data.auditLog || [];
@@ -409,28 +594,20 @@ const View = {
             html += `<div class="empty-state"><p style="font-size:13px;color:#8a9aa8;">Sin modificaciones registradas aún</p></div>`;
         } else {
             logs.forEach(log => {
-                const fechaFmt = log.fechaHora ? log.fechaHora.replace('T', ' ') : 'Fecha desconocida';
+                const fechaFmt = log.fechaHora ? log.fechaHora.replace("T", " ") : "Fecha desconocida";
+                let detalle = "";
+                if (log.tipo === "bono_extra") {
+                    detalle = `🎁 Bono Extra +${log.puntosExtra} pts para <strong>${log.hijoNombre}</strong> (${log.motivo})`;
+                } else if (log.tipo === "anulacion_actividad") {
+                    detalle = `🚫 Actividad anulada (#${log.registroId}): ${log.motivo}`;
+                } else {
+                    detalle = `🎯 <strong>${log.actividadNombre || "Actividad"}</strong>: ${log.puntosAnteriores} ➔ ${log.puntosNuevos} pts · Máx/día: ${log.maxDiarioAnterior ?? 0} ➔ ${log.maxDiarioNuevo ?? 0}`;
+                }
+
                 html += `
-                    <div style="
-                        display: flex;
-                        justify-content: space-between;
-                        align-items: center;
-                        padding: 10px 14px;
-                        background: #f8fafc;
-                        border-radius: 10px;
-                        border: 1px solid #e2e8f0;
-                        margin-bottom: 8px;
-                        flex-wrap: wrap;
-                        gap: 8px;
-                        font-size: 13px;
-                    ">
-                        <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-                            <span style="font-weight:700; color:#1e293b;">🎯 ${log.actividadNombre || 'Actividad'}</span>
-                            <span style="background:#e0e7ff; color:#3730a3; padding:2px 8px; border-radius:12px; font-weight:600; font-size:12px;">
-                                ${log.puntosAnteriores} pts ➔ ${log.puntosNuevos} pts
-                            </span>
-                        </div>
-                        <div style="color:#64748b; font-size:12px; display:flex; gap:12px; align-items:center;">
+                    <div style="display:flex;justify-content:space-between;align-items:center;padding:10px 14px;background:#f8fafc;border-radius:10px;border:1px solid #e2e8f0;margin-bottom:8px;flex-wrap:wrap;gap:8px;font-size:13px;">
+                        <div>${detalle}</div>
+                        <div style="color:#64748b;font-size:12px;display:flex;gap:12px;">
                             <span>👤 <strong>${log.usuario}</strong></span>
                             <span>🕒 ${fechaFmt}</span>
                         </div>
@@ -450,7 +627,6 @@ const View = {
         if (!containerPodio || !containerLista) return;
 
         const ranking = Store.getRanking(filtro, desde, hasta);
-        const user = Auth.getCurrentUser();
 
         if (ranking.length === 0) {
             containerPodio.innerHTML = "";
@@ -459,14 +635,11 @@ const View = {
             return;
         }
 
-        // ── Podio (Top 3) ────────────────────────────────────
         const avatarColors = ["#f59e0b", "#94a3b8", "#cd7c3f"];
         const podiumIcons  = ["🥇", "🥈", "🥉"];
         const podiumLabels = ["1°", "2°", "3°"];
 
         let podioHtml = `<div class="podium">`;
-
-        // Orden visual: 2° | 1° | 3°
         const orden = [ranking[1], ranking[0], ranking[2]];
         const clases = ["place-2", "place-1", "place-3"];
         const posiciones = [1, 0, 2];
@@ -487,7 +660,6 @@ const View = {
         podioHtml += `</div>`;
         containerPodio.innerHTML = podioHtml;
 
-        // ── Lista Completa de Posiciones (Apilada Vertical) ──
         const maxPuntos = ranking[0] && ranking[0].puntos > 0 ? ranking[0].puntos : 1;
 
         let listHtml = `
@@ -518,11 +690,11 @@ const View = {
                 <div class="ranking-row-item" style="${posStyle};padding:14px;border-radius:16px;margin-bottom:12px;box-shadow:0 2px 8px rgba(0,0,0,0.03);">
                     <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;margin-bottom:8px;">
                         <div style="display:flex;align-items:center;gap:10px;flex:1;min-width:0;">
-                            <span style="font-size:${index < 3 ? '24px' : '16px'};font-weight:800;min-width:28px;text-align:center;flex-shrink:0;">${posIcon}</span>
-                            <div style="width:40px;height:40px;border-radius:50%;background:${avatarColors[Math.min(index,2)] || '#4a6cf7'};color:#fff;font-weight:800;font-size:14px;display:flex;align-items:center;justify-content:center;flex-shrink:0;box-shadow:0 2px 6px rgba(0,0,0,0.12);">${iniciales}</div>
+                            <span style="font-size:${index < 3 ? "24px" : "16px"};font-weight:800;min-width:28px;text-align:center;flex-shrink:0;">${posIcon}</span>
+                            <div style="width:40px;height:40px;border-radius:50%;background:${avatarColors[Math.min(index, 2)] || "#4a6cf7"};color:#fff;font-weight:800;font-size:14px;display:flex;align-items:center;justify-content:center;flex-shrink:0;">${iniciales}</div>
                             <div style="flex:1;min-width:0;overflow:hidden;">
                                 <div style="font-weight:800;font-size:16px;color:#1e293b;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${item.nombre}</div>
-                                <div style="font-size:12px;color:#64748b;font-weight:500;margin-top:2px;word-break:break-word;">📋 ${item.totalActividades} act. · 💰 ${item.puntosDisponibles} pts disp.</div>
+                                <div style="font-size:12px;color:#64748b;font-weight:500;margin-top:2px;">📋 ${item.totalActividades} act. · 💰 ${item.puntosDisponibles} pts disp.</div>
                             </div>
                         </div>
                         <div style="text-align:right;flex-shrink:0;">
@@ -540,18 +712,19 @@ const View = {
     },
 
     renderHistorialCanjes(filtroEstado = "todos", filtroHijo = "todos", targetId = null, textoBusqueda = "") {
-        const containers = targetId ? [document.getElementById(targetId)] : [document.getElementById("historialCanjesContainer"), document.getElementById("historialCanjesTiendaContainer")];
+        const containers = targetId
+            ? [document.getElementById(targetId)]
+            : [document.getElementById("historialCanjesContainer"), document.getElementById("historialCanjesTiendaContainer")];
         const validContainers = containers.filter(Boolean);
         if (validContainers.length === 0) return;
 
         const canjes = Store.data.canjes || [];
-        const hijos  = Store.data.hijos  || [];
+        const hijos = Store.data.hijos || [];
         const query = (textoBusqueda || "").toLowerCase().trim();
 
-        // Ordenamiento estricto: desde el más reciente hasta el más antiguo por fecha/ID
-        let lista = canjes.filter(c => {
+        const lista = canjes.filter(c => {
             const porEstado = filtroEstado === "todos" || c.estado === filtroEstado;
-            const porHijo   = filtroHijo === "todos" || String(c.hijoId) === String(filtroHijo);
+            const porHijo = filtroHijo === "todos" || String(c.hijoId) === String(filtroHijo);
             let porTexto = true;
             if (query) {
                 const nombrePremio = (c.nombreRecompensa || "").toLowerCase();
@@ -562,44 +735,44 @@ const View = {
         }).sort((a, b) => {
             const timeA = a.fechaHora ? new Date(a.fechaHora).getTime() : (a.id || 0);
             const timeB = b.fechaHora ? new Date(b.fechaHora).getTime() : (b.id || 0);
-            return timeB - timeA; // Más reciente primero
+            return timeB - timeA;
         });
 
         const estadoBadge = {
-            pendiente:      `<span style="background:#fef9c3;color:#b45309;border:1px solid #fcd34d;padding:4px 10px;border-radius:12px;font-size:11px;font-weight:700;white-space:nowrap;display:inline-block;word-break:keep-all;">⏳ Pendiente</span>`,
-            aprobado:       `<span style="background:#dcfce7;color:#15803d;border:1px solid #86efac;padding:4px 10px;border-radius:12px;font-size:11px;font-weight:700;white-space:nowrap;display:inline-block;word-break:keep-all;">✅ Aprobado</span>`,
-            rechazado:      `<span style="background:#fee2e2;color:#b91c1c;border:1px solid #fca5a5;padding:4px 10px;border-radius:12px;font-size:11px;font-weight:700;white-space:nowrap;display:inline-block;word-break:keep-all;">❌ Rechazado</span>`,
-            contrapropuesta:`<span style="background:#e0f2fe;color:#0369a1;border:1px solid #7dd3fc;padding:4px 10px;border-radius:12px;font-size:11px;font-weight:700;white-space:nowrap;display:inline-block;word-break:keep-all;">🔄 Contrapropuesta</span>`,
+            pendiente: `<span style="background:#fef9c3;color:#b45309;border:1px solid #fcd34d;padding:4px 10px;border-radius:12px;font-size:11px;font-weight:700;white-space:nowrap;">⏳ Pendiente</span>`,
+            aprobado: `<span style="background:#dcfce7;color:#15803d;border:1px solid #86efac;padding:4px 10px;border-radius:12px;font-size:11px;font-weight:700;white-space:nowrap;">✅ Aprobado</span>`,
+            rechazado: `<span style="background:#fee2e2;color:#b91c1c;border:1px solid #fca5a5;padding:4px 10px;border-radius:12px;font-size:11px;font-weight:700;white-space:nowrap;">❌ Rechazado</span>`,
+            contrapropuesta: `<span style="background:#e0f2fe;color:#0369a1;border:1px solid #7dd3fc;padding:4px 10px;border-radius:12px;font-size:11px;font-weight:700;white-space:nowrap;">🔄 Contrapropuesta</span>`,
         };
 
         const hijoOptions = hijos.map(h =>
-            `<option value="${h.id}" ${String(filtroHijo) === String(h.id) ? 'selected' : ''}>${h.nombre}</option>`
+            `<option value="${h.id}" ${String(filtroHijo) === String(h.id) ? "selected" : ""}>${h.nombre}</option>`
         ).join("");
 
         let html = `
             <div class="admin-panel" style="margin-top:24px;">
-                <h3>📜 Tabla de Solicitudes de Recompensas (Ordenadas de Reciente a Antiguo)</h3>
+                <h3>📜 Tabla de Solicitudes de Recompensas</h3>
                 <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:16px;align-items:flex-end;">
                     <div class="form-group" style="margin:0;min-width:140px;flex:1;">
                         <label style="font-size:12px;">Estado</label>
                         <select id="histFiltroEstado" style="padding:8px 12px;border-radius:10px;border:1px solid #cbd5e1;font-size:13px;background:#fff;" onchange="View.renderHistorialCanjes(this.value, document.getElementById('histFiltroHijo').value, null, document.getElementById('histFiltroBusqueda').value)">
-                            <option value="todos" ${filtroEstado==="todos"?"selected":""}>📋 Todos los Estados</option>
-                            <option value="aprobado" ${filtroEstado==="aprobado"?"selected":""}>✅ Aprobados / Aceptados</option>
-                            <option value="rechazado" ${filtroEstado==="rechazado"?"selected":""}>❌ Rechazados</option>
-                            <option value="contrapropuesta" ${filtroEstado==="contrapropuesta"?"selected":""}>🔄 Contrapropuesta</option>
-                            <option value="pendiente" ${filtroEstado==="pendiente"?"selected":""}>⏳ Pendientes</option>
+                            <option value="todos" ${filtroEstado === "todos" ? "selected" : ""}>📋 Todos</option>
+                            <option value="aprobado" ${filtroEstado === "aprobado" ? "selected" : ""}>✅ Aprobados</option>
+                            <option value="rechazado" ${filtroEstado === "rechazado" ? "selected" : ""}>❌ Rechazados</option>
+                            <option value="contrapropuesta" ${filtroEstado === "contrapropuesta" ? "selected" : ""}>🔄 Contrapropuesta</option>
+                            <option value="pendiente" ${filtroEstado === "pendiente" ? "selected" : ""}>⏳ Pendientes</option>
                         </select>
                     </div>
                     <div class="form-group" style="margin:0;min-width:140px;flex:1;">
                         <label style="font-size:12px;">Hijo Beneficiario</label>
                         <select id="histFiltroHijo" style="padding:8px 12px;border-radius:10px;border:1px solid #cbd5e1;font-size:13px;background:#fff;" onchange="View.renderHistorialCanjes(document.getElementById('histFiltroEstado').value, this.value, null, document.getElementById('histFiltroBusqueda').value)">
-                            <option value="todos" ${filtroHijo==="todos"?"selected":""}>👨‍👧 Todos los Hijos</option>
+                            <option value="todos" ${filtroHijo === "todos" ? "selected" : ""}>👨‍👧 Todos</option>
                             ${hijoOptions}
                         </select>
                     </div>
                     <div class="form-group" style="margin:0;min-width:180px;flex:2;">
                         <label style="font-size:12px;">🔍 Buscar Premio o Usuario</label>
-                        <input type="text" id="histFiltroBusqueda" value="${query}" placeholder="Ej: Helado, @admin..." style="padding:8px 12px;border-radius:10px;border:1px solid #cbd5e1;font-size:13px;background:#fff;" oninput="View.renderHistorialCanjes(document.getElementById('histFiltroEstado').value, document.getElementById('histFiltroHijo').value, null, this.value)">
+                        <input type="text" id="histFiltroBusqueda" value="${query}" placeholder="Ej: Helado, admin..." style="padding:8px 12px;border-radius:10px;border:1px solid #cbd5e1;font-size:13px;background:#fff;" oninput="View.renderHistorialCanjes(document.getElementById('histFiltroEstado').value, document.getElementById('histFiltroHijo').value, null, this.value)">
                     </div>
                     <div style="margin-left:auto;font-size:13px;color:#64748b;padding-bottom:8px;">
                         Mostrando <strong>${lista.length}</strong> solicitud${lista.length !== 1 ? "es" : ""}
@@ -607,23 +780,21 @@ const View = {
                 </div>`;
 
         if (lista.length === 0) {
-            html += `<div style="text-align:center;padding:36px;color:#94a3b8;font-size:14px;">
-                📭 No hay solicitudes registradas con estos filtros.
-            </div>`;
+            html += `<div style="text-align:center;padding:36px;color:#94a3b8;font-size:14px;">📭 No hay solicitudes registradas con estos filtros.</div>`;
         } else {
             html += `
-            <div class="tabla-scroll-container" style="width:100%;max-width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch;touch-action:pan-x pan-y;margin-top:10px;">
+            <div class="tabla-scroll-container" style="width:100%;max-width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch;margin-top:10px;">
                 <table class="tabla-reporte" style="min-width:700px;">
                     <thead>
                         <tr>
-                            <th style="white-space:nowrap;">#</th>
-                            <th style="white-space:nowrap;">🎁 Premio / Recompensa</th>
-                            <th style="white-space:nowrap;">👤 Hijo Beneficiario</th>
-                            <th style="white-space:nowrap;">⭐ Puntos</th>
-                            <th style="white-space:nowrap;">👤 Solicitado por</th>
-                            <th style="white-space:nowrap;">📅 Fecha y Hora</th>
-                            <th style="white-space:nowrap;">📌 Estado</th>
-                            <th style="white-space:nowrap;">💬 Detalle / Nota Admin</th>
+                            <th>#</th>
+                            <th>🎁 Premio / Recompensa</th>
+                            <th>👤 Hijo</th>
+                            <th>⭐ Puntos</th>
+                            <th>👤 Solicitado por</th>
+                            <th>📅 Fecha y Hora</th>
+                            <th>📌 Estado</th>
+                            <th>💬 Detalle / Nota Admin</th>
                         </tr>
                     </thead>
                     <tbody>`;
@@ -634,26 +805,24 @@ const View = {
                             : c.estado === "rechazado" ? "#fff1f2"
                             : c.estado === "contrapropuesta" ? "#f0f9ff"
                             : "#fffbeb";
-
-                let cleanNombre = (c.nombreRecompensa || "").replace(/âœ¨|âœ|Ã|ðŸŽ®|ðŸ|â/g, "").trim();
-                if (!cleanNombre) cleanNombre = "Premio Especial";
+                const nombreLimpio = (c.nombreRecompensa || "Premio Especial").trim();
 
                 html += `
                     <tr style="background:${rowBg};">
-                        <td style="white-space:nowrap;"><strong>${idx + 1}</strong></td>
+                        <td><strong>${idx + 1}</strong></td>
                         <td>
-                            <span style="font-weight:700;color:#1e293b;white-space:nowrap;display:inline-flex;align-items:center;gap:4px;">
-                                ${esPremioEspecial ? '<span style="background:#e0f2fe;color:#0369a1;border:1px solid #bae6fd;padding:2px 6px;border-radius:8px;font-size:10px;font-weight:700;white-space:nowrap;">✨ Especial</span>' : ''}
-                                ${cleanNombre}
+                            <span style="font-weight:700;color:#1e293b;display:inline-flex;align-items:center;gap:4px;">
+                                ${esPremioEspecial ? '<span style="background:#e0f2fe;color:#0369a1;border:1px solid #bae6fd;padding:2px 6px;border-radius:8px;font-size:10px;font-weight:700;">✨ Especial</span>' : ""}
+                                ${nombreLimpio}
                             </span>
                         </td>
-                        <td style="white-space:nowrap;"><span class="badge-hijo" style="white-space:nowrap;display:inline-block;">👤 ${Store.getNombreHijo(c.hijoId)}</span></td>
-                        <td style="white-space:nowrap;"><span class="badge-puntos" style="white-space:nowrap;display:inline-block;">⭐ ${pts} pts</span></td>
-                        <td style="white-space:nowrap;"><span class="usuario-cell" style="white-space:nowrap;">@${c.usuario || 'usuario'}</span></td>
-                        <td style="white-space:nowrap;"><span class="fecha-hora-cell" style="white-space:nowrap;">${(c.fechaHora || '').replace('T', ' ').slice(0, 16)}</span></td>
-                        <td style="white-space:nowrap;">${estadoBadge[c.estado] || estadoBadge['pendiente']}</td>
+                        <td><span class="badge-hijo">👤 ${Store.getNombreHijo(c.hijoId)}</span></td>
+                        <td><span class="badge-puntos">⭐ ${pts} pts</span></td>
+                        <td><span class="usuario-cell">@${c.usuario || "usuario"}</span></td>
+                        <td><span class="fecha-hora-cell">${(c.fechaHora || "").replace("T", " ").slice(0, 16)}</span></td>
+                        <td>${estadoBadge[c.estado] || estadoBadge.pendiente}</td>
                         <td style="font-size:12px;color:#475569;">
-                            ${c.notaContrapropuesta ? `💬 <em>"${c.notaContrapropuesta}"</em>` : (c.puntosPropuestos ? `Sugeridos: ${c.puntosPropuestos} pts` : '-')}
+                            ${c.notaContrapropuesta ? `💬 <em>"${c.notaContrapropuesta}"</em>` : (c.puntosPropuestos ? `Sugeridos: ${c.puntosPropuestos} pts` : "-")}
                         </td>
                     </tr>`;
             });
@@ -664,7 +833,6 @@ const View = {
         validContainers.forEach(el => { el.innerHTML = html; });
     },
 
-    // ---------- Recompensas ----------
     renderRecompensas() {
         const user = Auth.getCurrentUser();
         const statusBox = document.getElementById("recompensasHijoStatus");
@@ -672,20 +840,20 @@ const View = {
         const pendientesBox = document.getElementById("listaCanjesPendientes");
         if (!listaBox) return;
 
-        const hijos = Store.data.hijos;
+        const hijos = Store.data.hijos || [];
         const recompensas = Store.data.recompensas || [];
         const canjes = Store.data.canjes || [];
 
-        // Status bar con saldo de hijos
         if (hijos.length > 0) {
-            let statusHtml = `<div class="saldo-card"><h4>💰 Saldo de Puntos Disponibles para Canjear:</h4><div class="saldo-grid">`;
+            let statusHtml = `<div class="saldo-card"><h4>💰 Saldo de Puntos Disponibles para Canjear (descuenta aprobados y pendientes):</h4><div class="saldo-grid">`;
             hijos.forEach(h => {
                 const disp = Store.getPuntosDisponiblesHijo(h.id);
                 const totalG = Store.getPuntosGanadosHijo(h.id);
+                const extraG = Store.getPuntosExtraHijo(h.id);
                 statusHtml += `
                     <div class="saldo-item">
                         <span class="hijo-n">👤 ${h.nombre}:</span>
-                        <span class="hijo-p">⭐ <strong>${disp} pts</strong> <small>(Ganados: ${totalG})</small></span>
+                        <span class="hijo-p">⭐ <strong>${disp} pts disp.</strong> <small>(Total: ${totalG}${extraG > 0 ? ` · Bonos: +${extraG}` : ""})</small></span>
                     </div>`;
             });
             statusHtml += `</div></div>`;
@@ -694,29 +862,33 @@ const View = {
             statusBox.innerHTML = "";
         }
 
-        // RESTRICCIÓN DE SEGURIDAD: Mostrar contrapropuestas pendientes ÚNICAMENTE al usuario que solicitó la recompensa
         const contrapropuestas = canjes.filter(c => c.estado === "contrapropuesta" && user && c.usuario === user.username);
         if (contrapropuestas.length > 0 && statusBox) {
-            let cpHtml = `<div style="margin-top:14px;"><h4 style="color:#d97706;margin-bottom:8px;">🔄 Contrapropuestas de Premios Pendientes de Tu Respuesta:</h4>`;
+            let cpHtml = `<div style="margin-top:14px;"><h4 style="color:#d97706;margin-bottom:8px;">🔄 Contrapropuestas Pendientes de Tu Respuesta:</h4>`;
             contrapropuestas.forEach(c => {
-                const disp = Store.getPuntosDisponiblesHijo(c.hijoId);
-                const ptsReq = c.puntosContrapropuesta || c.puntos;
+                const ganados = Store.getPuntosGanadosHijo(c.hijoId);
+                const otrosComprometidos = canjes
+                    .filter(item => item.hijoId == c.hijoId && item.id != c.id && ["aprobado", "pendiente", "contrapropuesta"].includes(item.estado))
+                    .reduce((sum, item) => sum + (parseInt(item.puntosContrapropuesta || item.puntos, 10) || 0), 0);
+                const disp = Math.max(0, ganados - otrosComprometidos);
+                const ptsReq = parseInt(c.puntosContrapropuesta || c.puntos, 10) || 0;
                 const alcanzo = disp >= ptsReq;
+
                 cpHtml += `
                     <div style="background:#fffbeb;border:1px solid #fde68a;border-radius:12px;padding:12px;margin-bottom:10px;">
                         <div style="font-weight:700;color:#92400e;font-size:14px;">🔄 ${c.nombreRecompensa}</div>
                         <div style="color:#78350f;font-size:13px;margin-top:2px;">
-                            Para: 👤 <strong>${Store.getNombreHijo(c.hijoId)}</strong> (Puntos dispon.: ⭐ ${disp} pts)
+                            Para: 👤 <strong>${Store.getNombreHijo(c.hijoId)}</strong> (Puntos disp.: ⭐ ${disp} pts)
                         </div>
                         <div style="font-size:13px;color:#92400e;margin-top:4px;">
-                            Puntos propuestos por ti: <s>${c.puntosPropuestos || c.puntos} pts</s> ➔ <strong>Propuesta Admin: ⭐ ${ptsReq} pts</strong>
+                            Propuestos: <s>${c.puntosPropuestos || c.puntos} pts</s> ➔ <strong>Propuesta Admin: ⭐ ${ptsReq} pts</strong>
                         </div>
-                        ${c.notaContrapropuesta ? `<div style="font-size:12px;color:#b45309;margin-top:4px;font-style:italic;">💬 Nota Admin: "${c.notaContrapropuesta}"</div>` : ''}
+                        ${c.notaContrapropuesta ? `<div style="font-size:12px;color:#b45309;margin-top:4px;font-style:italic;">💬 "${c.notaContrapropuesta}"</div>` : ""}
                         <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap;">
-                            <button class="btn-primary" style="padding:6px 14px;font-size:12px;background:#16a34a;" ${!alcanzo ? 'disabled' : ''} onclick="AppController.responderContrapropuestaUsuario(${c.id}, true)">
-                                ✅ Aceptar Contrapropuesta (${ptsReq} pts) ${!alcanzo ? ' - Faltan Pts' : ''}
+                            <button class="btn-primary" style="padding:6px 14px;font-size:12px;background:#16a34a;" ${!alcanzo ? "disabled" : ""} onclick="AppController.responderContrapropuestaUsuario(${c.id}, true)">
+                                ✅ Aceptar (${ptsReq} pts) ${!alcanzo ? " - Puntos insuficientes" : ""}
                             </button>
-                            <button class="btn-secondary" style="padding:6px 14px;font-size:12px;background:#ef4444;color:#fff;border:none;" onclick="AppController.responderContrapropuestaUsuario(${c.id}, false)">❌ Rechazar Contrapropuesta</button>
+                            <button class="btn-secondary" style="padding:6px 14px;font-size:12px;background:#ef4444;color:#fff;border:none;" onclick="AppController.responderContrapropuestaUsuario(${c.id}, false)">❌ Rechazar</button>
                         </div>
                     </div>`;
             });
@@ -724,40 +896,36 @@ const View = {
             statusBox.innerHTML += cpHtml;
         }
 
-        // Si es Admin, renderizar canjes pendientes con opción de Contrapropuesta
         const esAdminUser = user && (user.role === "admin" || user.username === "admin");
         const adminCanjesBox = document.getElementById("adminCanjesPendientes");
-
-        if (adminCanjesBox) {
-            adminCanjesBox.style.display = esAdminUser ? "block" : "none";
-        }
+        if (adminCanjesBox) adminCanjesBox.style.display = esAdminUser ? "block" : "none";
 
         if (esAdminUser && pendientesBox) {
             const pendientes = canjes.filter(c => c.estado === "pendiente");
             if (pendientes.length === 0) {
-                pendientesBox.innerHTML = `<p style="color:#6b7a8f;font-size:13px;margin:0;">No hay solicitudes de canje o premios especiales pendientes por revisar.</p>`;
+                pendientesBox.innerHTML = `<p style="color:#6b7a8f;font-size:13px;margin:0;">No hay solicitudes pendientes por revisar.</p>`;
             } else {
                 let pth = "";
                 pendientes.forEach(c => {
                     const esPremioEspecial = c.esEspecial || c.recompensaId === "especial";
-                    const badgeEspecial = esPremioEspecial ? `<span style="background:#e0f2fe;color:#0369a1;border:1px solid #bae6fd;padding:2px 8px;border-radius:12px;font-size:11px;font-weight:700;margin-left:6px;">✨ Premio Especial Propuesto</span>` : "";
-                    const ptsTxt = c.puntosPropuestos ? `⭐ ${c.puntosPropuestos} pts (Sugeridos por usuario)` : `⭐ ${c.puntos} pts`;
+                    const badgeEspecial = esPremioEspecial ? `<span style="background:#e0f2fe;color:#0369a1;border:1px solid #bae6fd;padding:2px 8px;border-radius:12px;font-size:11px;font-weight:700;margin-left:6px;">✨ Especial</span>` : "";
+                    const ptsTxt = c.puntosPropuestos ? `⭐ ${c.puntosPropuestos} pts (Sugeridos)` : `⭐ ${c.puntos} pts`;
 
                     pth += `
-                        <div class="user-item" style="padding:12px;margin-bottom:10px;${esPremioEspecial ? 'background:#f0fdf4;border:1px solid #bbf7d0;' : ''}">
+                        <div class="user-item" style="padding:12px;margin-bottom:10px;${esPremioEspecial ? "background:#f0fdf4;border:1px solid #bbf7d0;" : ""}">
                             <div class="user-data" style="flex:1;">
                                 <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
                                     <span class="name" style="font-size:14px;color:#1e293b;">👤 ${Store.getNombreHijo(c.hijoId)}</span>
                                     ${badgeEspecial}
                                 </div>
                                 <div style="font-size:13px;color:#334155;margin-top:3px;">
-                                    Solicita: <strong style="color:#0f172a;">${c.nombreRecompensa}</strong> (${ptsTxt})
+                                    Solicita: <strong>${c.nombreRecompensa}</strong> (${ptsTxt})
                                 </div>
                                 <div style="font-size:12px;color:#64748b;margin-top:2px;">
-                                    Enviado por: <strong>@${c.usuario || 'usuario'}</strong> · <small>${c.fechaHora || ''}</small>
+                                    Enviado por: <strong>@${c.usuario || "usuario"}</strong> · <small>${c.fechaHora || ""}</small>
                                 </div>
                             </div>
-                            <div class="actions" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+                            <div class="actions">
                                 <button class="btn-approve" style="padding:6px 12px;font-size:12px;" onclick="AppController.responderCanje(${c.id}, 'aprobado')">✅ Aprobar</button>
                                 <button class="btn-block" style="background:#f59e0b;color:#fff;padding:6px 12px;font-size:12px;" onclick="AppController.contraproponerCanjeAdmin(${c.id})">🔄 Contrapropuesta</button>
                                 <button class="btn-delete-user" style="padding:6px 12px;font-size:12px;" onclick="AppController.responderCanje(${c.id}, 'rechazado')">❌ Rechazar</button>
@@ -768,12 +936,9 @@ const View = {
             }
         }
 
-        // Renderizar siempre la tabla del historial de solicitudes de canjes
-        this.renderHistorialCanjes("todos", "todos", "historialCanjesTiendaContainer");
-
-        // Renderizar catálogo de recompensas
         if (recompensas.length === 0) {
             listaBox.innerHTML = `<div class="empty-state"><span class="emoji">🎁</span><p>No hay recompensas disponibles aún</p></div>`;
+            this.renderHistorialCanjes("todos", "todos", "historialCanjesTiendaContainer");
             return;
         }
 
@@ -784,15 +949,15 @@ const View = {
             hijos.forEach(h => {
                 const disp = Store.getPuntosDisponiblesHijo(h.id);
                 const alcanzo = disp >= rec.puntos;
-                selectHijoOptions += `<option value="${h.id}" ${(!alcanzo || !esActiva) ? "disabled" : ""}>👤 ${h.nombre} (${disp} pts) ${!alcanzo ? "- Faltan pts" : ""}</option>`;
+                selectHijoOptions += `<option value="${h.id}" ${(!alcanzo || !esActiva) ? "disabled" : ""}>👤 ${h.nombre} (${disp} pts disp.) ${!alcanzo ? "- Puntos insuficientes" : ""}</option>`;
             });
 
             html += `
-                <div class="recompensa-card" style="${!esActiva ? 'opacity:0.8;background:#f8fafc;border:2px dashed #cbd5e1;' : ''}">
+                <div class="recompensa-card" style="${!esActiva ? "opacity:0.8;background:#f8fafc;border:2px dashed #cbd5e1;" : ""}">
                     <div style="display:flex;justify-content:space-between;align-items:center;width:100%;margin-bottom:8px;">
                         <span class="rec-icon" style="margin:0;">${rec.icono || "🎁"}</span>
-                        <span style="font-size:11px;padding:2px 8px;border-radius:12px;font-weight:700;background:${esActiva ? '#dcfce7' : '#fee2e2'};color:${esActiva ? '#16a34a' : '#dc2626'};">
-                            ${esActiva ? '🟢 Habilitado' : '🔴 Deshabilitado'}
+                        <span style="font-size:11px;padding:2px 8px;border-radius:12px;font-weight:700;background:${esActiva ? "#dcfce7" : "#fee2e2"};color:${esActiva ? "#16a34a" : "#dc2626"};">
+                            ${esActiva ? "🟢 Habilitado" : "🔴 Deshabilitado"}
                         </span>
                     </div>
 
@@ -820,7 +985,7 @@ const View = {
                             <button type="button" class="btn-secondary" style="padding:6px 12px;font-size:12px;" onclick="document.getElementById('editRec_${rec.id}').style.display='none'; document.getElementById('viewRec_${rec.id}').style.display='block';">Cancelar</button>
                         </div>
                     </div>
-                    ` : ''}
+                    ` : ""}
 
                     <div class="rec-action" style="width:100%;">
                         ${esActiva ? `
@@ -835,10 +1000,10 @@ const View = {
                         ${esAdminUser ? `
                             <div style="display:flex;gap:4px;margin-top:8px;flex-wrap:wrap;">
                                 <button type="button" style="flex:1;background:#6366f1;color:#fff;border:none;padding:6px 8px;border-radius:8px;font-size:11px;font-weight:600;cursor:pointer;" onclick="document.getElementById('viewRec_${rec.id}').style.display='none'; document.getElementById('editRec_${rec.id}').style.display='block';">✏️ Editar</button>
-                                <button type="button" style="flex:1;background:${esActiva ? '#f59e0b' : '#10b981'};color:#fff;border:none;padding:6px 8px;border-radius:8px;font-size:11px;font-weight:600;cursor:pointer;" onclick="AppController.toggleEstadoRecompensa(${rec.id})">${esActiva ? '🚫 Deshabilitar' : '✅ Habilitar'}</button>
+                                <button type="button" style="flex:1;background:${esActiva ? "#f59e0b" : "#10b981"};color:#fff;border:none;padding:6px 8px;border-radius:8px;font-size:11px;font-weight:600;cursor:pointer;" onclick="AppController.toggleEstadoRecompensa(${rec.id})">${esActiva ? "🚫 Deshabilitar" : "✅ Habilitar"}</button>
                                 <button type="button" class="btn-delete-reg" style="flex:1;padding:6px 8px;font-size:11px;" onclick="AppController.eliminarRecompensa(${rec.id})">🗑️ Eliminar</button>
                             </div>
-                        ` : ''}
+                        ` : ""}
                     </div>
                 </div>`;
         });
@@ -850,19 +1015,17 @@ const View = {
     // ---------- Reportes ----------
     generarTabla(lista, titulo, mostrarUsuario = false) {
         if (!lista || lista.length === 0) return `<div class="empty-state"><span class="emoji">📭</span><p>No hay actividades registradas</p></div>`;
-        
-        // Ordenar siempre desde el más nuevo hasta el más antiguo por Fecha y Hora
-        const listaOrdenada = Store.ordenarPorFechaReciente(lista);
 
+        const listaOrdenada = Store.ordenarPorFechaReciente(lista);
         const user = Auth.getCurrentUser();
-        const isAdmin = user && user.role === "admin";
+        const isAdmin = user && (user.role === "admin" || user.username === "admin");
 
         let html = `
             <div class="reporte-titulo">
                 <span>${titulo}</span>
                 <span class="fecha-info">📊 ${listaOrdenada.length} registros</span>
             </div>
-            <div class="tabla-scroll-container" style="width:100%;max-width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch;touch-action:pan-x pan-y;">
+            <div class="tabla-scroll-container" style="width:100%;max-width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch;">
                 <table class="tabla-reporte">
                     <thead><tr>
                         <th>#</th><th>👤 Hijo</th><th>🎯 Actividad</th><th>⭐ Puntos</th>
@@ -884,18 +1047,18 @@ const View = {
             if (esAnulado) {
                 badgesEstado = `<br><span style="font-size:10px;padding:2px 6px;border-radius:8px;background:#fee2e2;color:#dc2626;font-weight:700;">🚫 Anulado (${r.motivoAnulacion || "Irregularidad"})</span>`;
             } else if (esDuplicado) {
-                badgesEstado = `<br><span style="font-size:10px;padding:2px 6px;border-radius:8px;background:#fef3c7;color:#d97706;font-weight:700;">⚠️ Posible duplicado de hoy</span>`;
+                badgesEstado = `<br><span style="font-size:10px;padding:2px 6px;border-radius:8px;background:#fef3c7;color:#d97706;font-weight:700;">⚠️ Registro repetido en el día</span>`;
             }
 
             html += `
-                <tr style="${esAnulado ? 'opacity:0.65;background:#fff5f5;text-decoration:line-through;' : ''}">
+                <tr style="${esAnulado ? "opacity:0.65;background:#fff5f5;text-decoration:line-through;" : ""}">
                     <td>${i + 1}</td>
                     <td><span class="badge-hijo">${Store.getNombreHijo(r.hijoId)}</span></td>
                     <td>
                         <span class="badge-actividad">${Store.getNombreActividad(r.actividadId)}</span>
                         ${badgesEstado}
                     </td>
-                    <td><span class="badge-puntos">${esAnulado ? '0 pts' : '+' + pts + ' pts'}</span></td>
+                    <td><span class="badge-puntos">${esAnulado ? "0 pts" : "+" + pts + " pts"}</span></td>
                     <td class="descripcion-cell">${r.descripcion || "Sin descripción"}</td>
                     <td class="fecha-hora-cell">
                         <span class="fecha">${fh.fecha}</span>
@@ -905,11 +1068,11 @@ const View = {
                     <td class="col-acciones" style="white-space:nowrap;">
                         ${isAdmin && !esAnulado ? `
                             <button style="background:#ef4444;color:#fff;border:none;padding:4px 8px;border-radius:6px;font-size:11px;cursor:pointer;margin-right:2px;" onclick="AppController.anularRegistroAdmin(${r.id})" title="Anular actividad y restar puntos">🚫 Anular</button>
-                        ` : ''}
+                        ` : ""}
                         ${canModify && !esAnulado ? `
                             <button class="btn-edit" onclick="AppController.abrirModalEditar(${r.id})" title="Editar">✏️</button>
                             <button class="btn-delete-reg" onclick="AppController.eliminarRegistro(${r.id})" title="Eliminar">🗑️</button>
-                        ` : ''}
+                        ` : ""}
                     </td>
                 </tr>`;
         });
@@ -947,7 +1110,7 @@ const View = {
         document.getElementById("completoLista").innerHTML = this.generarTabla(lista, "📊 Reporte Completo - Todos los registros", true);
     },
 
-    // ---------- Módulo de Denuncias / Observaciones ----------
+    // ---------- Denuncias ----------
     renderModuloDenuncias() {
         this.actualizarSelectRegistrosDenuncia();
 
@@ -960,8 +1123,8 @@ const View = {
         if (adminBox) adminBox.style.display = "block";
         if (listEl) {
             const denuncias = Store.data.denuncias || [];
-            const listaMostrar = esAdminUser 
-                ? [...denuncias].sort((a, b) => b.id - a.id) 
+            const listaMostrar = esAdminUser
+                ? [...denuncias].sort((a, b) => b.id - a.id)
                 : denuncias.filter(d => (d.usuarioReporta || "").toLowerCase() === usernameLower).sort((a, b) => b.id - a.id);
 
             if (listaMostrar.length === 0) {
@@ -972,34 +1135,35 @@ const View = {
                 let html = "";
                 listaMostrar.forEach(d => {
                     const reg = (Store.data.registros || []).find(r => r.id == d.registroId);
-                    const regText = reg ? `👤 ${Store.getNombreHijo(reg.hijoId)} - 🎯 ${Store.getNombreActividad(reg.actividadId)} (${reg.fechaHora || reg.fecha || ''})` : `Registro #${d.registroId}`;
+                    const regText = reg ? `👤 ${Store.getNombreHijo(reg.hijoId)} - 🎯 ${Store.getNombreActividad(reg.actividadId)} (${reg.fechaHora || reg.fecha || ""})` : `Registro #${d.registroId}`;
                     const yaAnulado = reg && reg.estado === "anulado";
-                    const estadoBadge = d.atendida ? `<span style="background:#dcfce7;color:#15803d;padding:2px 8px;border-radius:8px;font-size:11px;font-weight:700;">✅ Atendida</span>`
-                                                    : `<span style="background:#fef9c3;color:#b45309;padding:2px 8px;border-radius:8px;font-size:11px;font-weight:700;">⏳ Pendiente de revisión</span>`;
+                    const estadoBadge = d.atendida
+                        ? `<span style="background:#dcfce7;color:#15803d;padding:2px 8px;border-radius:8px;font-size:11px;font-weight:700;">✅ Atendida</span>`
+                        : `<span style="background:#fef9c3;color:#b45309;padding:2px 8px;border-radius:8px;font-size:11px;font-weight:700;">⏳ Pendiente</span>`;
 
                     html += `
-                        <div class="user-item" style="background:#fff;border:1px solid #fef08a;border-radius:12px;padding:14px;margin-bottom:10px;box-shadow:0 2px 6px rgba(0,0,0,0.03);">
+                        <div class="user-item" style="background:#fff;border:1px solid #fef08a;border-radius:12px;padding:14px;margin-bottom:10px;">
                             <div class="user-data" style="flex:1;">
                                 <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
                                     <div style="font-weight:700;color:#92400e;font-size:14px;">🚨 Observación de @${d.usuarioReporta}</div>
                                     <div>${estadoBadge}</div>
                                 </div>
-                                <div style="font-size:12px;color:#6b7a8f;">Fecha reportada: ${(d.fechaHora || '').replace('T', ' ').slice(0, 16)}</div>
+                                <div style="font-size:12px;color:#6b7a8f;">Fecha reportada: ${(d.fechaHora || "").replace("T", " ").slice(0, 16)}</div>
                                 <div style="font-size:13px;color:#78350f;margin-top:4px;font-style:italic;background:#fffbeb;padding:8px;border-radius:8px;border:1px solid #fde68a;">💬 "${d.detalle}"</div>
                                 <div style="font-size:12px;color:#b45309;margin-top:6px;font-weight:600;">
-                                    📌 Registro Asociado: ${regText} ${yaAnulado ? ' <span style="color:#dc2626;font-weight:700;">(Ya anulado)</span>' : ''}
+                                    📌 Registro Asociado: ${regText} ${yaAnulado ? ' <span style="color:#dc2626;font-weight:700;">(Ya anulado)</span>' : ""}
                                 </div>
                             </div>
                             ${esAdminUser ? `
                             <div class="actions" style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px;">
                                 ${!yaAnulado ? `
-                                    <button type="button" class="btn-delete-user" style="padding:6px 12px;font-size:12px;" onclick="AppController.atenderDenunciaAdmin(${d.id}, true)">🚫 Anular Actividad Observada</button>
-                                ` : ''}
+                                    <button type="button" class="btn-delete-user" style="padding:6px 12px;font-size:12px;" onclick="AppController.atenderDenunciaAdmin(${d.id}, true)">🚫 Anular Actividad</button>
+                                ` : ""}
                                 ${!d.atendida ? `
                                     <button type="button" class="btn-primary" style="padding:6px 12px;font-size:12px;background:#16a34a;" onclick="AppController.atenderDenunciaAdmin(${d.id}, false)">✅ Marcar Atendida</button>
-                                ` : ''}
+                                ` : ""}
                             </div>
-                            ` : ''}
+                            ` : ""}
                         </div>`;
                 });
                 listEl.innerHTML = html;
@@ -1007,7 +1171,7 @@ const View = {
         }
     },
 
-    // ---------- Estadísticas y Métricas ----------
+    // ---------- Estadísticas ----------
     toggleFechasPersonalizadasEstadisticas() {
         const val = document.getElementById("selectFiltroFechaEstadisticas").value;
         const box = document.getElementById("boxFechasPersonalizadasEst");
@@ -1037,7 +1201,7 @@ const View = {
                         </div>
                         <div style="background:#fff;padding:12px;border-radius:12px;text-align:center;">
                             <div style="font-size:24px;font-weight:800;color:#16a34a;">⭐ ${stats.totalPuntos}</div>
-                            <div style="font-size:12px;color:#64748b;font-weight:600;">Puntos Generados</div>
+                            <div style="font-size:12px;color:#64748b;font-weight:600;">Puntos por Tareas</div>
                         </div>
                         <div style="background:#fff;padding:12px;border-radius:12px;text-align:center;">
                             <div style="font-size:24px;font-weight:800;color:#7c3aed;">${stats.rankingActividades.length}</div>
@@ -1117,7 +1281,6 @@ const View = {
         this.renderEstadisticas();
     },
 
-    // ---------- Modal edición ----------
     abrirModalEditar(registro) {
         document.getElementById("editRegistroId").value = registro.id;
         document.getElementById("editSelectHijo").value = registro.hijoId;
